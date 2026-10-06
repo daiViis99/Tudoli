@@ -1,0 +1,738 @@
+use std::collections::BTreeMap;
+use std::fmt;
+use std::str::FromStr;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+use crate::error::Error;
+
+/// Who performs an operation. Every mutation is attributed to an actor.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Actor {
+    User,
+    Agent(String),
+}
+
+impl Actor {
+    pub fn agent(name: impl Into<String>) -> Self {
+        Actor::Agent(name.into())
+    }
+
+    pub fn is_agent(&self) -> bool {
+        matches!(self, Actor::Agent(_))
+    }
+}
+
+impl fmt::Display for Actor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Actor::User => f.write_str("user"),
+            Actor::Agent(name) => write!(f, "agent:{name}"),
+        }
+    }
+}
+
+impl FromStr for Actor {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let s = s.trim();
+        if s.is_empty() || s == "user" || s == "me" {
+            return Ok(Actor::User);
+        }
+        let name = s.strip_prefix("agent:").unwrap_or(s);
+        validate_agent_name(name)?;
+        Ok(Actor::Agent(name.to_string()))
+    }
+}
+
+pub fn validate_agent_name(name: &str) -> Result<(), Error> {
+    let ok = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '*'));
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::validation(format!(
+            "invalid agent name '{name}' (use letters, digits, '-', '_', '.')"
+        )))
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    #[default]
+    None = 0,
+    Low = 1,
+    Medium = 2,
+    High = 3,
+    Urgent = 4,
+}
+
+impl Priority {
+    pub fn from_i64(v: i64) -> Self {
+        match v {
+            1 => Priority::Low,
+            2 => Priority::Medium,
+            3 => Priority::High,
+            4.. => Priority::Urgent,
+            _ => Priority::None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Priority::None => "none",
+            Priority::Low => "low",
+            Priority::Medium => "medium",
+            Priority::High => "high",
+            Priority::Urgent => "urgent",
+        }
+    }
+}
+
+impl FromStr for Priority {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
+            "none" | "0" | "" => Priority::None,
+            "low" | "l" | "4" | "p4" => Priority::Low,
+            "medium" | "med" | "m" | "3" | "p3" => Priority::Medium,
+            "high" | "h" | "2" | "p2" => Priority::High,
+            "urgent" | "u" | "1" | "p1" | "critical" => Priority::Urgent,
+            other => return Err(Error::validation(format!("unknown priority '{other}'"))),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusCategory {
+    Todo,
+    InProgress,
+    Done,
+    Cancelled,
+}
+
+impl StatusCategory {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StatusCategory::Todo => "todo",
+            StatusCategory::InProgress => "in_progress",
+            StatusCategory::Done => "done",
+            StatusCategory::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn is_closed(self) -> bool {
+        matches!(self, StatusCategory::Done | StatusCategory::Cancelled)
+    }
+}
+
+impl FromStr for StatusCategory {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(
+            match s.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+                "todo" | "open" => StatusCategory::Todo,
+                "in_progress" | "doing" | "active" => StatusCategory::InProgress,
+                "done" | "closed" | "completed" => StatusCategory::Done,
+                "cancelled" | "canceled" => StatusCategory::Cancelled,
+                other => {
+                    return Err(Error::validation(format!(
+                        "unknown status category '{other}'"
+                    )))
+                }
+            },
+        )
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    pub key: String,
+    pub description: Option<String>,
+    pub repo_path: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub archived: bool,
+    pub position: f64,
+    pub open_tasks: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewProject {
+    pub name: String,
+    pub key: Option<String>,
+    pub description: Option<String>,
+    pub repo_path: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectPatch {
+    pub name: Option<String>,
+    #[serde(deserialize_with = "double_option")]
+    pub description: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub repo_path: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub color: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub icon: Option<Option<String>>,
+    pub archived: Option<bool>,
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Status {
+    pub id: i64,
+    pub project_id: Option<i64>,
+    pub name: String,
+    pub category: StatusCategory,
+    pub color: Option<String>,
+    pub position: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewStatus {
+    pub name: String,
+    pub category: StatusCategory,
+    #[serde(default)]
+    pub project_id: Option<i64>,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatusPatch {
+    pub name: Option<String>,
+    pub category: Option<StatusCategory>,
+    #[serde(deserialize_with = "double_option")]
+    pub color: Option<Option<String>>,
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Task {
+    pub id: i64,
+    /// Human reference, e.g. `TUD-42`. Accepted anywhere a task is referenced.
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub project_id: i64,
+    pub project_key: String,
+    pub number: i64,
+    pub title: String,
+    pub description: String,
+    pub status_id: i64,
+    pub status: String,
+    pub category: StatusCategory,
+    pub priority: Priority,
+    pub parent_id: Option<i64>,
+    pub due_at: Option<DateTime<Utc>>,
+    pub due_all_day: bool,
+    pub scheduled_start: Option<DateTime<Utc>>,
+    pub scheduled_end: Option<DateTime<Utc>>,
+    pub estimate_min: Option<i64>,
+    pub assignee: Option<String>,
+    pub claimed_by: Option<String>,
+    pub claimed_at: Option<DateTime<Utc>>,
+    pub recurrence: Option<String>,
+    pub links: Vec<String>,
+    pub tags: Vec<String>,
+    pub fields: BTreeMap<String, Value>,
+    pub position: f64,
+    pub subtasks_total: i64,
+    pub subtasks_done: i64,
+    pub created_by: String,
+    pub updated_by: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
+/// Input for creating a task. Dates accept ISO 8601 or natural forms
+/// (`today`, `tomorrow 9:00`, `fri`, `+3d`, ...). References accept `KEY-N` or numeric ids.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewTask {
+    pub title: String,
+    pub description: Option<String>,
+    /// Project key, name or id. Defaults to the Inbox.
+    pub project: Option<String>,
+    /// Status name. Defaults to the first `todo` status.
+    pub status: Option<String>,
+    pub priority: Option<Priority>,
+    /// Parent task reference (creates a subtask; inherits the parent's project).
+    pub parent: Option<String>,
+    pub due: Option<String>,
+    pub scheduled_start: Option<String>,
+    pub scheduled_end: Option<String>,
+    pub estimate_min: Option<i64>,
+    pub assignee: Option<String>,
+    pub recurrence: Option<String>,
+    pub tags: Vec<String>,
+    pub links: Vec<String>,
+    pub fields: BTreeMap<String, Value>,
+    pub reminders: Vec<String>,
+    pub position: Option<f64>,
+}
+
+/// Partial update. Absent field = unchanged, `null` = cleared.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TaskPatch {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub project: Option<String>,
+    pub status: Option<String>,
+    pub priority: Option<Priority>,
+    #[serde(deserialize_with = "double_option")]
+    pub parent: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub due: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub scheduled_start: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub scheduled_end: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub estimate_min: Option<Option<i64>>,
+    #[serde(deserialize_with = "double_option")]
+    pub assignee: Option<Option<String>>,
+    #[serde(deserialize_with = "double_option")]
+    pub recurrence: Option<Option<String>>,
+    /// Replace all tags.
+    pub tags: Option<Vec<String>>,
+    pub add_tags: Vec<String>,
+    pub remove_tags: Vec<String>,
+    /// Replace all links.
+    pub links: Option<Vec<String>>,
+    pub add_links: Vec<String>,
+    /// Set custom fields by name (`null` removes the value).
+    pub fields: BTreeMap<String, Value>,
+    pub position: Option<f64>,
+}
+
+impl TaskPatch {
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.description.is_none()
+            && self.project.is_none()
+            && self.status.is_none()
+            && self.priority.is_none()
+            && self.parent.is_none()
+            && self.due.is_none()
+            && self.scheduled_start.is_none()
+            && self.scheduled_end.is_none()
+            && self.estimate_min.is_none()
+            && self.assignee.is_none()
+            && self.recurrence.is_none()
+            && self.tags.is_none()
+            && self.add_tags.is_empty()
+            && self.remove_tags.is_empty()
+            && self.links.is_none()
+            && self.add_links.is_empty()
+            && self.fields.is_empty()
+            && self.position.is_none()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Comment {
+    pub id: i64,
+    pub task_id: i64,
+    pub author: String,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Reminder {
+    pub id: i64,
+    pub task_id: i64,
+    pub remind_at: DateTime<Utc>,
+    pub fired_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DueReminder {
+    pub reminder: Reminder,
+    pub task: Task,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskDetail {
+    #[serde(flatten)]
+    pub task: Task,
+    pub parent: Option<Task>,
+    pub subtasks: Vec<Task>,
+    pub comments: Vec<Comment>,
+    pub reminders: Vec<Reminder>,
+    pub history: Vec<Event>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompleteResult {
+    pub task: Task,
+    /// Next occurrence created for a recurring task.
+    pub next: Option<Task>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+    pub color: Option<String>,
+    pub open_tasks: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    Text,
+    Number,
+    Select,
+    Date,
+    Bool,
+    Url,
+}
+
+impl FieldKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FieldKind::Text => "text",
+            FieldKind::Number => "number",
+            FieldKind::Select => "select",
+            FieldKind::Date => "date",
+            FieldKind::Bool => "bool",
+            FieldKind::Url => "url",
+        }
+    }
+}
+
+impl FromStr for FieldKind {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        serde_json::from_value(Value::String(s.to_ascii_lowercase()))
+            .map_err(|_| Error::validation(format!("unknown field kind '{s}'")))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FieldDef {
+    pub id: i64,
+    pub project_id: Option<i64>,
+    pub name: String,
+    pub kind: FieldKind,
+    pub options: Vec<String>,
+    pub position: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewFieldDef {
+    pub name: String,
+    pub kind: FieldKind,
+    #[serde(default)]
+    pub project_id: Option<i64>,
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewLayout {
+    #[default]
+    List,
+    Kanban,
+    Calendar,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SavedView {
+    pub id: i64,
+    pub name: String,
+    pub icon: Option<String>,
+    pub layout: ViewLayout,
+    pub filter: TaskFilter,
+    pub group_by: Option<String>,
+    pub position: f64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewInput {
+    pub id: Option<i64>,
+    pub name: String,
+    pub icon: Option<String>,
+    pub layout: ViewLayout,
+    pub filter: TaskFilter,
+    pub group_by: Option<String>,
+    pub position: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SortKey {
+    /// Manual order (position), the default.
+    #[default]
+    Manual,
+    Priority,
+    Due,
+    Created,
+    Updated,
+    Title,
+}
+
+/// Task query used by the CLI, MCP tools and UI views.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TaskFilter {
+    /// Project key, name or id.
+    pub project: Option<String>,
+    /// Status names (any of).
+    pub status: Vec<String>,
+    /// Status categories (any of). When empty and `include_closed` is false, closed tasks are hidden.
+    pub category: Vec<StatusCategory>,
+    pub priority: Vec<Priority>,
+    pub min_priority: Option<Priority>,
+    /// All listed tags must be present.
+    pub tags: Vec<String>,
+    /// `me`, `agent:<name>`, `agent:*` (any agent) or `none`.
+    pub assignee: Option<String>,
+    /// `agent:<name>`, `any` or `none`.
+    pub claimed_by: Option<String>,
+    pub due_before: Option<String>,
+    pub due_after: Option<String>,
+    pub has_due: Option<bool>,
+    pub scheduled_from: Option<String>,
+    pub scheduled_to: Option<String>,
+    /// Case-insensitive search in title, description and reference.
+    pub search: Option<String>,
+    /// Only subtasks of this task.
+    pub parent: Option<String>,
+    /// Only tasks without a parent.
+    pub top_level: bool,
+    pub include_closed: bool,
+    /// Only tasks completed on/after this date (implies include_closed).
+    pub completed_after: Option<String>,
+    pub sort: SortKey,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Event {
+    pub seq: i64,
+    pub ts: DateTime<Utc>,
+    pub actor: String,
+    pub action: String,
+    pub entity: String,
+    pub entity_id: Option<i64>,
+    pub summary: String,
+    pub data: Value,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventFilter {
+    pub after_seq: Option<i64>,
+    pub actor: Option<String>,
+    pub entity: Option<String>,
+    pub entity_id: Option<i64>,
+    pub since: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// What an agent is allowed to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentPermissions {
+    pub read: bool,
+    pub create: bool,
+    pub update: bool,
+    pub delete: bool,
+    pub schedule: bool,
+    pub claim: bool,
+    pub comment: bool,
+}
+
+impl Default for AgentPermissions {
+    /// Default policy: everything except deleting tasks.
+    fn default() -> Self {
+        AgentPermissions {
+            read: true,
+            create: true,
+            update: true,
+            delete: false,
+            schedule: true,
+            claim: true,
+            comment: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Capability {
+    Read,
+    Create,
+    Update,
+    Delete,
+    Schedule,
+    Claim,
+    Comment,
+}
+
+impl Capability {
+    pub const ALL: [Capability; 7] = [
+        Capability::Read,
+        Capability::Create,
+        Capability::Update,
+        Capability::Delete,
+        Capability::Schedule,
+        Capability::Claim,
+        Capability::Comment,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Capability::Read => "read",
+            Capability::Create => "create",
+            Capability::Update => "update",
+            Capability::Delete => "delete",
+            Capability::Schedule => "schedule",
+            Capability::Claim => "claim",
+            Capability::Comment => "comment",
+        }
+    }
+}
+
+impl FromStr for Capability {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Capability::ALL
+            .into_iter()
+            .find(|c| c.as_str().eq_ignore_ascii_case(s.trim()))
+            .ok_or_else(|| Error::validation(format!("unknown capability '{s}'")))
+    }
+}
+
+impl AgentPermissions {
+    pub fn allows(&self, cap: Capability) -> bool {
+        match cap {
+            Capability::Read => self.read,
+            Capability::Create => self.create,
+            Capability::Update => self.update,
+            Capability::Delete => self.delete,
+            Capability::Schedule => self.schedule,
+            Capability::Claim => self.claim,
+            Capability::Comment => self.comment,
+        }
+    }
+
+    pub fn set(&mut self, cap: Capability, value: bool) {
+        match cap {
+            Capability::Read => self.read = value,
+            Capability::Create => self.create = value,
+            Capability::Update => self.update = value,
+            Capability::Delete => self.delete = value,
+            Capability::Schedule => self.schedule = value,
+            Capability::Claim => self.claim = value,
+            Capability::Comment => self.comment = value,
+        }
+    }
+
+    pub fn all() -> Self {
+        AgentPermissions {
+            read: true,
+            create: true,
+            update: true,
+            delete: true,
+            schedule: true,
+            claim: true,
+            comment: true,
+        }
+    }
+
+    pub fn none() -> Self {
+        AgentPermissions {
+            read: false,
+            create: false,
+            update: false,
+            delete: false,
+            schedule: false,
+            claim: false,
+            comment: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AgentPolicy {
+    #[serde(flatten)]
+    pub permissions: AgentPermissions,
+    /// Restrict the agent to these project keys. `None` = all projects.
+    #[serde(default)]
+    pub projects: Option<Vec<String>>,
+}
+
+impl Default for AgentPolicy {
+    fn default() -> Self {
+        AgentPolicy {
+            permissions: AgentPermissions::default(),
+            projects: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Agent {
+    pub name: String,
+    /// Effective policy (custom or default).
+    pub policy: AgentPolicy,
+    /// True when the agent has its own policy instead of the default one.
+    pub custom: bool,
+    pub first_seen: DateTime<Utc>,
+    pub last_seen: DateTime<Utc>,
+    pub active_claims: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgendaDay {
+    pub date: chrono::NaiveDate,
+    pub overdue: bool,
+    pub tasks: Vec<Task>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectContext {
+    pub project: Option<Project>,
+    pub counts: BTreeMap<String, i64>,
+    pub in_progress: Vec<Task>,
+    pub overdue: Vec<Task>,
+    pub next_up: Vec<Task>,
+    pub agent_queue: Vec<Task>,
+    pub recent_activity: Vec<Event>,
+}
+
+/// Deserialize helper: absent → `None`, `null` → `Some(None)`, value → `Some(Some(v))`.
+pub fn double_option<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Deserialize::deserialize(de).map(Some)
+}

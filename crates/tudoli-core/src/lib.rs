@@ -1,0 +1,15 @@
+//! Tudoli core: storage, domain logic and the agent-facing API shared by the desktop app,
+//! the `tudoli` CLI and the MCP server. All front ends operate on the same SQLite database.
+
+pub mod api;
+pub mod dates;
+pub mod db;
+pub mod error;
+pub mod models;
+pub mod quickadd;
+pub mod recurrence;
+mod service;
+
+pub use error::{Error, Result};
+pub use models::*;
+pub use service::Tudoli;

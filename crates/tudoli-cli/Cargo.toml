@@ -1,0 +1,24 @@
+[package]
+name = "tudoli-cli"
+description = "Command line and MCP interface to Tudoli, built for developers and AI agents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tudoli"
+path = "src/main.rs"
+
+[dependencies]
+tudoli-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+tiny_http = "0.12"
+owo-colors = { version = "4", features = ["supports-colors"] }
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
