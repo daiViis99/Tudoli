@@ -1,0 +1,258 @@
+// Mirrors the serde models in crates/tudoli-core/src/models.rs
+
+export type Priority = "none" | "low" | "medium" | "high" | "urgent";
+export type StatusCategory = "todo" | "in_progress" | "done" | "cancelled";
+export type ViewLayout = "list" | "kanban" | "calendar";
+export type SortKey = "manual" | "priority" | "due" | "created" | "updated" | "title";
+export type FieldKind = "text" | "number" | "select" | "date" | "bool" | "url";
+export type Capability = "read" | "create" | "update" | "delete" | "schedule" | "claim" | "comment";
+
+export const PRIORITIES: Priority[] = ["urgent", "high", "medium", "low", "none"];
+export const CAPABILITIES: Capability[] = ["read", "create", "update", "delete", "schedule", "claim", "comment"];
+
+export interface Project {
+  id: number;
+  name: string;
+  key: string;
+  description: string | null;
+  repo_path: string | null;
+  color: string | null;
+  icon: string | null;
+  archived: boolean;
+  position: number;
+  open_tasks: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Status {
+  id: number;
+  project_id: number | null;
+  name: string;
+  category: StatusCategory;
+  color: string | null;
+  position: number;
+}
+
+export interface Task {
+  id: number;
+  ref: string;
+  project_id: number;
+  project_key: string;
+  number: number;
+  title: string;
+  description: string;
+  status_id: number;
+  status: string;
+  category: StatusCategory;
+  priority: Priority;
+  parent_id: number | null;
+  due_at: string | null;
+  due_all_day: boolean;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  estimate_min: number | null;
+  assignee: string | null;
+  claimed_by: string | null;
+  claimed_at: string | null;
+  recurrence: string | null;
+  links: string[];
+  tags: string[];
+  fields: Record<string, unknown>;
+  position: number;
+  subtasks_total: number;
+  subtasks_done: number;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface Comment {
+  id: number;
+  task_id: number;
+  author: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Reminder {
+  id: number;
+  task_id: number;
+  remind_at: string;
+  fired_at: string | null;
+}
+
+export interface TudoliEvent {
+  seq: number;
+  ts: string;
+  actor: string;
+  action: string;
+  entity: string;
+  entity_id: number | null;
+  summary: string;
+  data: Record<string, unknown>;
+}
+
+export interface TaskDetail extends Task {
+  parent: Task | null;
+  subtasks: Task[];
+  comments: Comment[];
+  reminders: Reminder[];
+  history: TudoliEvent[];
+}
+
+export interface TaskFilter {
+  project?: string | null;
+  status?: string[];
+  category?: StatusCategory[];
+  priority?: Priority[];
+  min_priority?: Priority | null;
+  tags?: string[];
+  assignee?: string | null;
+  claimed_by?: string | null;
+  due_before?: string | null;
+  due_after?: string | null;
+  has_due?: boolean | null;
+  scheduled_from?: string | null;
+  scheduled_to?: string | null;
+  search?: string | null;
+  parent?: string | null;
+  top_level?: boolean;
+  include_closed?: boolean;
+  completed_after?: string | null;
+  sort?: SortKey;
+  limit?: number | null;
+}
+
+export interface NewTask {
+  title: string;
+  description?: string;
+  project?: string;
+  status?: string;
+  priority?: Priority;
+  parent?: string;
+  due?: string;
+  scheduled_start?: string;
+  scheduled_end?: string;
+  estimate_min?: number;
+  assignee?: string;
+  recurrence?: string;
+  tags?: string[];
+  links?: string[];
+  fields?: Record<string, unknown>;
+  reminders?: string[];
+  position?: number;
+}
+
+/** Partial update: omitted = unchanged, null = clear. */
+export interface TaskPatch {
+  title?: string;
+  description?: string;
+  project?: string;
+  status?: string;
+  priority?: Priority;
+  parent?: string | null;
+  due?: string | null;
+  scheduled_start?: string | null;
+  scheduled_end?: string | null;
+  estimate_min?: number | null;
+  assignee?: string | null;
+  recurrence?: string | null;
+  tags?: string[];
+  add_tags?: string[];
+  remove_tags?: string[];
+  links?: string[];
+  add_links?: string[];
+  fields?: Record<string, unknown>;
+  position?: number;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string | null;
+  open_tasks: number;
+}
+
+export interface FieldDef {
+  id: number;
+  project_id: number | null;
+  name: string;
+  kind: FieldKind;
+  options: string[];
+  position: number;
+}
+
+export interface SavedView {
+  id: number;
+  name: string;
+  icon: string | null;
+  layout: ViewLayout;
+  filter: TaskFilter;
+  group_by: string | null;
+  position: number;
+}
+
+export interface AgentPolicy {
+  read: boolean;
+  create: boolean;
+  update: boolean;
+  delete: boolean;
+  schedule: boolean;
+  claim: boolean;
+  comment: boolean;
+  projects: string[] | null;
+}
+
+export interface Agent {
+  name: string;
+  policy: AgentPolicy;
+  custom: boolean;
+  first_seen: string;
+  last_seen: string;
+  active_claims: number;
+}
+
+export interface AgendaDay {
+  date: string;
+  overdue: boolean;
+  tasks: Task[];
+}
+
+export interface CompleteResult {
+  task: Task;
+  next: Task | null;
+}
+
+export type TokenKind = "tag" | "priority" | "due" | "project" | "recurrence" | "assignee";
+
+export interface QuickAddToken {
+  kind: TokenKind;
+  start: number;
+  end: number;
+  value: string;
+}
+
+export interface QuickAdd {
+  title: string;
+  tags: string[];
+  priority: Priority | null;
+  due: string | null;
+  due_preview: { at: string; all_day: boolean } | null;
+  project: string | null;
+  recurrence: string | null;
+  assignee: string | null;
+  tokens: QuickAddToken[];
+}
+
+export interface DueReminder {
+  reminder: Reminder;
+  task: Task;
+}
+
+export interface ApiError {
+  code: string;
+  message: string;
+}

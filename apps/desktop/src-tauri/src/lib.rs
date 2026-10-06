@@ -1,0 +1,184 @@
+//! Tudoli desktop shell. The UI talks to `tudoli-core` through a single `call` command that
+//! uses the same dispatcher as the CLI and the MCP server. Background threads watch the
+//! database for changes made by agents (to refresh the UI live) and deliver reminders.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+use tudoli_core::{api, db, Actor, ErrorBody, Tudoli};
+
+struct AppState {
+    tudoli: Mutex<Tudoli>,
+    db_path: PathBuf,
+}
+
+#[tauri::command]
+fn call(state: State<'_, AppState>, method: String, params: Value) -> Result<Value, ErrorBody> {
+    let t = state.tudoli.lock().expect("db lock poisoned");
+    api::dispatch(&t, &Actor::User, &method, params).map_err(|e| e.to_json())
+}
+
+/// Location of the bundled `tudoli` CLI (shipped as a sidecar next to the app binary).
+fn sidecar_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let name = if cfg!(windows) {
+        "tudoli.exe"
+    } else {
+        "tudoli"
+    };
+    let p = dir.join(name);
+    p.exists().then_some(p)
+}
+
+#[tauri::command]
+fn cli_status(state: State<'_, AppState>) -> Value {
+    let on_path = std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|p| {
+                p.join(if cfg!(windows) {
+                    "tudoli.exe"
+                } else {
+                    "tudoli"
+                })
+            })
+            .find(|p| p.exists())
+    });
+    json!({
+        "bundled": sidecar_path().map(|p| p.display().to_string()),
+        "installed": on_path.map(|p| p.display().to_string()),
+        "db_path": state.db_path.display().to_string(),
+    })
+}
+
+/// Make the bundled CLI available on PATH (`~/.local/bin/tudoli` symlink on Unix).
+#[tauri::command]
+fn install_cli() -> Result<String, String> {
+    let src = sidecar_path().ok_or("the bundled CLI was not found next to the app")?;
+    #[cfg(unix)]
+    {
+        let bin = dirs::home_dir()
+            .ok_or("no home directory")?
+            .join(".local/bin");
+        std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
+        let dest = bin.join("tudoli");
+        if dest.exists() || dest.symlink_metadata().is_ok() {
+            std::fs::remove_file(&dest).map_err(|e| e.to_string())?;
+        }
+        std::os::unix::fs::symlink(&src, &dest).map_err(|e| e.to_string())?;
+        Ok(dest.display().to_string())
+    }
+    #[cfg(windows)]
+    {
+        let dir = dirs::data_local_dir()
+            .ok_or("no local data directory")?
+            .join("Programs")
+            .join("Tudoli");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dest = dir.join("tudoli.exe");
+        std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+        Ok(format!("{} (add this folder to PATH)", dest.display()))
+    }
+}
+
+/// Emit `db-changed` whenever the event log advances — including changes made by agents
+/// through the CLI or MCP server in other processes.
+fn spawn_change_watcher(app: AppHandle, path: PathBuf) {
+    std::thread::spawn(move || {
+        let watcher = match Tudoli::open(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("change watcher disabled: {e}");
+                return;
+            }
+        };
+        let mut last = watcher.last_seq().unwrap_or(0);
+        loop {
+            std::thread::sleep(Duration::from_millis(400));
+            if let Ok(seq) = watcher.last_seq() {
+                if seq != last {
+                    last = seq;
+                    let _ = app.emit("db-changed", json!({ "seq": seq }));
+                }
+            }
+        }
+    });
+}
+
+fn spawn_reminder_loop(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let due = {
+            let state = app.state::<AppState>();
+            let t = state.tudoli.lock().expect("db lock poisoned");
+            let due = t.due_reminders(chrono::Utc::now()).unwrap_or_default();
+            for d in &due {
+                let _ = t.mark_reminder_fired(d.reminder.id);
+            }
+            due
+        };
+        for d in due {
+            let _ = app
+                .notification()
+                .builder()
+                .title(format!("⏰ {}", d.task.title))
+                .body(format!("{} · {}", d.task.reference, d.task.status))
+                .show();
+            let _ = app.emit("reminder", &d);
+        }
+        std::thread::sleep(Duration::from_secs(20));
+    });
+}
+
+fn global_shortcut(t: &Tudoli) -> String {
+    t.get_setting("ui.global_shortcut")
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_else(|| "CommandOrControl+Shift+Space".to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let db_path = db::default_db_path();
+    let tudoli = Tudoli::open(&db_path).expect("failed to open the Tudoli database");
+    let shortcut = global_shortcut(&tudoli);
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                        let _ = app.emit("quick-add", ());
+                    }
+                })
+                .build(),
+        )
+        .manage(AppState {
+            tudoli: Mutex::new(tudoli),
+            db_path: db_path.clone(),
+        })
+        .setup(move |app| {
+            if let Err(e) = app.global_shortcut().register(shortcut.as_str()) {
+                eprintln!("could not register global shortcut {shortcut}: {e}");
+            }
+            spawn_change_watcher(app.handle().clone(), db_path.clone());
+            spawn_reminder_loop(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![call, cli_status, install_cli])
+        .run(tauri::generate_context!())
+        .expect("error while running Tudoli");
+}

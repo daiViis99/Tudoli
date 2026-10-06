@@ -53,26 +53,13 @@ pub fn parse_at<Tz: TimeZone>(input: &str, now: DateTime<Tz>) -> Result<ParsedDa
         return Err(invalid(raw));
     }
 
-    // Exact-time relative offsets: now, +2h, in 30 minutes
+    // Exact time: now
     if words == ["now"] {
         return Ok(ParsedDate {
             at: now.with_timezone(&Utc),
             all_day: false,
         });
     }
-    if let Some(offset) = parse_offset(&words) {
-        return match offset {
-            Offset::Exact(d) => Ok(ParsedDate {
-                at: (now + d).with_timezone(&Utc),
-                all_day: false,
-            }),
-            Offset::Date(f) => {
-                let date = f(today).ok_or_else(|| invalid(raw))?;
-                to_utc(&tz, date, None, raw)
-            }
-        };
-    }
-
     // ISO date with time in one token: 2026-10-12T14:30
     if words.len() == 1 {
         for fmt in ["%Y-%m-%dt%H:%M", "%Y-%m-%dt%H:%M:%S"] {
@@ -82,7 +69,7 @@ pub fn parse_at<Tz: TimeZone>(input: &str, now: DateTime<Tz>) -> Result<ParsedDa
         }
     }
 
-    // Trailing time of day
+    // Trailing time of day ("tomorrow 9:00", "+2d at 5pm")
     let mut time = None;
     if words.len() >= 2 {
         if let Some((t, consumed)) = parse_time_suffix(&words) {
@@ -95,6 +82,20 @@ pub fn parse_at<Tz: TimeZone>(input: &str, now: DateTime<Tz>) -> Result<ParsedDa
     } else if let Some(t) = parse_time(words[0], false) {
         // Only a time: today at that time
         return to_utc(&tz, today, Some(t), raw);
+    }
+
+    if let Some(offset) = parse_offset(&words) {
+        return match offset {
+            Offset::Exact(_) if time.is_some() => Err(invalid(raw)),
+            Offset::Exact(d) => Ok(ParsedDate {
+                at: (now + d).with_timezone(&Utc),
+                all_day: false,
+            }),
+            Offset::Date(f) => {
+                let date = f(today).ok_or_else(|| invalid(raw))?;
+                to_utc(&tz, date, time, raw)
+            }
+        };
     }
 
     let date = parse_date_words(&words, today).ok_or_else(|| invalid(raw))?;
@@ -365,6 +366,11 @@ mod tests {
         assert_eq!(local("+1m"), ("2026-11-06 00:00".into(), true));
         assert_eq!(local("+2h"), ("2026-10-06 12:00".into(), false));
         assert_eq!(local("in 30 minutes"), ("2026-10-06 10:30".into(), false));
+        assert_eq!(local("+2d 09:30"), ("2026-10-08 09:30".into(), false));
+        assert_eq!(
+            local("in 1 week at 5pm"),
+            ("2026-10-13 17:00".into(), false)
+        );
     }
 
     #[test]

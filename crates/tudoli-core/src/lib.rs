@@ -10,6 +10,6 @@ pub mod quickadd;
 pub mod recurrence;
 mod service;
 
-pub use error::{Error, Result};
+pub use error::{Error, ErrorBody, Result};
 pub use models::*;
 pub use service::Tudoli;

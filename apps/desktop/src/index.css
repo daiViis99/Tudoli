@@ -1,0 +1,217 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Theme tokens are CSS variables set at runtime by theme/themes.ts (applyAppearance). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface2);
+  --color-border: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-text);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-agent: var(--agent);
+  --radius-ui: var(--radius);
+  --radius-ui-sm: calc(var(--radius) * 0.6);
+  --radius-ui-lg: calc(var(--radius) * 1.5);
+  --font-ui: var(--font-ui);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", monospace;
+  --spacing-row: var(--row);
+}
+
+:root {
+  --bg: #fbfbfc;
+  --surface: #ffffff;
+  --surface2: #f3f3f6;
+  --border: #e6e6eb;
+  --text: #1c1c22;
+  --muted: #71717d;
+  --accent: #5b4ff5;
+  --accent-text: #ffffff;
+  --danger: #e5484d;
+  --warning: #d97706;
+  --success: #16a34a;
+  --info: #2f80ed;
+  --agent: #8b5cf6;
+  --radius: 8px;
+  --font-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-size: 14px;
+  --row: 36px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #111114;
+    --surface: #18181c;
+    --surface2: #202026;
+    --border: #2a2a31;
+    --text: #ececf1;
+    --muted: #8b8b97;
+    --accent: #7c70ff;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable],
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent;
+}
+
+:where(button, a, [role="switch"], [role="tab"], [tabindex]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 1px;
+}
+
+button {
+  cursor: default;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Markdown rendering inside task descriptions and comments */
+.prose-tudoli {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.prose-tudoli > * + * {
+  margin-top: 0.6em;
+}
+.prose-tudoli h1,
+.prose-tudoli h2,
+.prose-tudoli h3 {
+  font-weight: 600;
+  margin-top: 1em;
+}
+.prose-tudoli h1 {
+  font-size: 1.25em;
+}
+.prose-tudoli h2 {
+  font-size: 1.12em;
+}
+.prose-tudoli ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+.prose-tudoli ol {
+  list-style: decimal;
+  padding-left: 1.3em;
+}
+.prose-tudoli a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-tudoli code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.prose-tudoli pre {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75em 1em;
+  overflow-x: auto;
+}
+.prose-tudoli pre code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.prose-tudoli blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.8em;
+  color: var(--muted);
+}
+.prose-tudoli input[type="checkbox"] {
+  margin-right: 0.4em;
+  accent-color: var(--accent);
+}
+.prose-tudoli table {
+  border-collapse: collapse;
+}
+.prose-tudoli th,
+.prose-tudoli td {
+  border: 1px solid var(--border);
+  padding: 0.25em 0.6em;
+}
+
+@keyframes tudoli-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-in {
+  animation: tudoli-in 140ms ease-out;
+}
+
+@keyframes tudoli-flash {
+  from {
+    background: color-mix(in srgb, var(--agent) 18%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.flash-agent {
+  animation: tudoli-flash 1.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .flash-agent {
+    animation: none;
+  }
+}

@@ -689,7 +689,6 @@ pub struct AgentPolicy {
     pub projects: Option<Vec<String>>,
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Agent {
     pub name: String,
