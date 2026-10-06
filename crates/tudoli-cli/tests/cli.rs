@@ -1,0 +1,249 @@
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use assert_cmd::cargo::CommandCargoExt;
+use serde_json::{json, Value};
+
+struct Env {
+    dir: tempfile::TempDir,
+}
+
+impl Env {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("repo/.git")).unwrap();
+        Env { dir }
+    }
+
+    fn cmd(&self, agent: Option<&str>) -> Command {
+        let mut c = Command::cargo_bin("tudoli").unwrap();
+        c.current_dir(self.dir.path().join("repo"))
+            .env("TUDOLI_DB", self.dir.path().join("t.db"))
+            .env_remove("TUDOLI_AGENT")
+            .env_remove("TUDOLI_PROJECT")
+            .env_remove("TUDOLI_OUTPUT")
+            .env_remove("TUDOLI_JSON");
+        if let Some(a) = agent {
+            c.env("TUDOLI_AGENT", a);
+        }
+        c
+    }
+
+    /// Run with --json and parse stdout; returns (exit code, json).
+    fn json(&self, agent: Option<&str>, args: &[&str]) -> (i32, Value) {
+        let out = self.cmd(agent).arg("--json").args(args).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let value = serde_json::from_str(&text).unwrap_or_else(|e| {
+            panic!(
+                "bad json from {args:?}: {e}\n{text}\nstderr: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )
+        });
+        (out.status.code().unwrap_or(-1), value)
+    }
+
+    fn ok(&self, agent: Option<&str>, args: &[&str]) -> Value {
+        let (code, v) = self.json(agent, args);
+        assert_eq!(code, 0, "{args:?} failed: {v}");
+        v
+    }
+}
+
+#[test]
+fn full_agent_workflow() {
+    let env = Env::new();
+    let p = env.ok(None, &["init", "--key", "APP", "--name", "My App"]);
+    assert_eq!(p["key"], "APP");
+
+    // tasks default to the repository's project
+    let t = env.ok(None, &["add", "Fix login #auth !high @tomorrow 9:00"]);
+    assert_eq!(t["ref"], "APP-1");
+    assert_eq!(t["tags"], json!(["auth"]));
+    assert_eq!(t["priority"], "high");
+    assert_eq!(t["due_all_day"], false);
+
+    let raw = env.ok(None, &["add", "--raw", "Literal #not-a-tag"]);
+    assert_eq!(raw["title"], "Literal #not-a-tag");
+
+    let queued = env.ok(
+        None,
+        &[
+            "add",
+            "Refactor storage",
+            "--assign",
+            "agent",
+            "-p",
+            "urgent",
+        ],
+    );
+    assert_eq!(queued["assignee"], "agent:*");
+    env.ok(None, &["add", "Write tests", "--parent", "APP-3"]);
+
+    let list = env.ok(None, &["list"]);
+    assert_eq!(list.as_array().unwrap().len(), 4);
+    let filtered = env.ok(None, &["list", "--tag", "auth"]);
+    assert_eq!(filtered.as_array().unwrap().len(), 1);
+
+    // agent picks up work
+    let claimed = env.ok(Some("claude"), &["next", "--claim"]);
+    assert_eq!(claimed["ref"], "APP-3");
+    assert_eq!(claimed["claimed_by"], "agent:claude");
+    assert_eq!(claimed["category"], "in_progress");
+    env.ok(Some("claude"), &["comment", "APP-3", "Halfway", "there"]);
+    let edited = env.ok(
+        Some("claude"),
+        &[
+            "edit",
+            "APP-3",
+            "--status",
+            "Review",
+            "--tag",
+            "+needs-review",
+            "--append",
+            "Notes from agent",
+        ],
+    );
+    assert_eq!(edited["status"], "Review");
+    assert_eq!(edited["tags"], json!(["needs-review"]));
+    assert_eq!(edited["description"], "Notes from agent");
+    let done = env.ok(Some("claude"), &["done", "APP-3"]);
+    assert_eq!(done[0]["task"]["category"], "done");
+
+    // default policy forbids deleting
+    let (code, err) = env.json(Some("claude"), &["rm", "APP-1"]);
+    assert_eq!(code, 3);
+    assert_eq!(err["error"]["code"], "permission_denied");
+
+    // the user grants it
+    env.ok(None, &["agent", "allow", "claude", "delete"]);
+    env.ok(Some("claude"), &["rm", "APP-2"]);
+    let agents = env.ok(None, &["agent", "list"]);
+    assert_eq!(agents[0]["name"], "claude");
+    assert_eq!(agents[0]["custom"], true);
+
+    // read-only agent
+    env.ok(None, &["agent", "deny", "reader", "all"]);
+    env.ok(None, &["agent", "allow", "reader", "read"]);
+    env.ok(Some("reader"), &["list"]);
+    let (code, _) = env.json(Some("reader"), &["add", "nope"]);
+    assert_eq!(code, 3);
+
+    let log = env.ok(None, &["log", "--actor", "agent:claude"]);
+    assert!(log
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["action"] == "task.completed"));
+    let detail = env.ok(None, &["show", "APP-3"]);
+    assert_eq!(detail["comments"][0]["body"], "Halfway there");
+    assert_eq!(detail["comments"][0]["author"], "agent:claude");
+}
+
+#[test]
+fn scheduling_recurrence_and_errors() {
+    let env = Env::new();
+    let t = env.ok(
+        None,
+        &[
+            "add",
+            "Standup",
+            "--repeat",
+            "weekdays",
+            "--due",
+            "tomorrow 9:30",
+        ],
+    );
+    assert_eq!(t["recurrence"], "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+    let r = env.ok(
+        None,
+        &[
+            "schedule",
+            "INBOX-1",
+            "--start",
+            "tomorrow 14:00",
+            "--duration",
+            "45",
+            "--remind",
+            "tomorrow 13:50",
+        ],
+    );
+    assert!(r["task"]["scheduled_end"].is_string());
+    assert!(r["reminder"]["id"].is_number());
+    let done = env.ok(None, &["done", "INBOX-1"]);
+    assert_eq!(done[0]["next"]["ref"], "INBOX-2");
+    let agenda = env.ok(None, &["agenda", "--days", "14"]);
+    assert!(!agenda.as_array().unwrap().is_empty());
+
+    let (code, err) = env.json(None, &["show", "INBOX-99"]);
+    assert_eq!(code, 2);
+    assert_eq!(err["error"]["code"], "not_found");
+    let (code, _) = env.json(None, &["add", "x", "--due", "someday"]);
+    assert_eq!(code, 4);
+    let (code, _) = env.json(Some("claude"), &["claim", "INBOX-2"]);
+    assert_eq!(code, 0);
+    let (code, err) = env.json(Some("codex"), &["claim", "INBOX-2"]);
+    assert_eq!(code, 5, "{err}");
+
+    // raw API access
+    let info = env.ok(
+        None,
+        &["api", "describe_recurrence", r#"{"rule":"every 2 weeks"}"#],
+    );
+    assert_eq!(info["text"], "every 2 weeks");
+
+    // human output works too
+    let out = env.cmd(None).args(["list", "-A"]).output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Standup"));
+    let instructions = env.cmd(None).arg("instructions").output().unwrap();
+    assert!(String::from_utf8_lossy(&instructions.stdout).contains("tudoli next --claim"));
+}
+
+#[test]
+fn mcp_round_trip() {
+    let env = Env::new();
+    env.ok(None, &["init", "--key", "MCP"]);
+    let mut child = env
+        .cmd(None)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let messages = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Test Agent","version":"1"}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"From MCP","tags":["x"],"assignee":"agent:*"}}}),
+        json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"claim_next_task","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"delete_task","arguments":{"ref":"MCP-1"}}}),
+        json!({"jsonrpc":"2.0","id":6,"method":"bogus"}),
+    ];
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        for m in &messages {
+            writeln!(stdin, "{m}").unwrap();
+        }
+    }
+    drop(child.stdin.take());
+    let out = child.wait_with_output().unwrap();
+    let responses: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(responses.len(), 6, "notifications get no response");
+    assert_eq!(responses[0]["result"]["protocolVersion"], "2025-06-18");
+    assert!(responses[1]["result"]["tools"].as_array().unwrap().len() > 15);
+    let created = &responses[2]["result"]["structuredContent"];
+    assert_eq!(created["ref"], "MCP-1", "defaults to the repo project");
+    assert_eq!(created["created_by"], "agent:test-agent");
+    assert_eq!(
+        responses[3]["result"]["structuredContent"]["claimed_by"],
+        "agent:test-agent"
+    );
+    assert_eq!(responses[4]["result"]["isError"], true);
+    assert_eq!(responses[5]["error"]["code"], -32601);
+
+    let list = env.ok(None, &["list"]);
+    assert_eq!(list[0]["title"], "From MCP");
+}

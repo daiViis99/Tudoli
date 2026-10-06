@@ -680,7 +680,7 @@ impl AgentPermissions {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AgentPolicy {
     #[serde(flatten)]
     pub permissions: AgentPermissions,
@@ -689,14 +689,6 @@ pub struct AgentPolicy {
     pub projects: Option<Vec<String>>,
 }
 
-impl Default for AgentPolicy {
-    fn default() -> Self {
-        AgentPolicy {
-            permissions: AgentPermissions::default(),
-            projects: None,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Agent {

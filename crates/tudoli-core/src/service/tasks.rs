@@ -1131,7 +1131,7 @@ impl Tudoli {
                 "task.claimed",
                 "task",
                 Some(id),
-                format!("{me} claimed {}", after.reference),
+                format!("Claimed {}", after.reference),
                 json!({ "status": [task.status, after.status] }),
             )?;
             Ok(after)
@@ -1169,7 +1169,7 @@ impl Tudoli {
                 "task.released",
                 "task",
                 Some(id),
-                format!("{me} released {}", after.reference),
+                format!("Released {}", after.reference),
                 json!({}),
             )?;
             Ok(after)
