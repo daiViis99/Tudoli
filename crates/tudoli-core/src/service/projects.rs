@@ -87,13 +87,33 @@ fn validate_key(key: &str) -> Result<String> {
     }
 }
 
-fn canonical(path: &str) -> String {
+pub fn canonical(path: &str) -> String {
     let p = PathBuf::from(path);
-    std::fs::canonicalize(&p)
-        .unwrap_or(p)
-        .to_string_lossy()
-        .trim_end_matches('/')
-        .to_string()
+    normalize_path(&std::fs::canonicalize(&p).unwrap_or(p).to_string_lossy())
+}
+
+/// Stable string form of a path: no Windows `\\?\` prefix, `/` separators, no trailing slash.
+fn normalize_path(path: &str) -> String {
+    let p = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(path)
+        .replace('\\', "/");
+    let trimmed = p.trim_end_matches('/');
+    if trimmed.is_empty() {
+        "/".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Whether `target` is `repo` or inside it (case-insensitive on Windows).
+fn path_within(target: &str, repo: &str) -> bool {
+    let (t, r) = if cfg!(windows) {
+        (target.to_lowercase(), repo.to_lowercase())
+    } else {
+        (target.to_string(), repo.to_string())
+    };
+    t == r || t.starts_with(&format!("{}/", r.trim_end_matches('/')))
 }
 
 impl Tudoli {
@@ -168,7 +188,7 @@ impl Tudoli {
             .into_iter()
             .filter(|p| {
                 let repo = p.repo_path.as_deref().unwrap_or_default();
-                target == repo || target.starts_with(&format!("{repo}/"))
+                path_within(&target, repo)
             })
             .max_by_key(|p| p.repo_path.as_ref().map_or(0, |r| r.len())))
     }
@@ -569,5 +589,14 @@ mod tests {
         assert_eq!(derive_key("my-cool-web-app-x"), "MCWA");
         assert_eq!(derive_key("42"), "P42");
         assert_eq!(derive_key(""), "P");
+    }
+
+    #[test]
+    fn normalizes_paths() {
+        assert_eq!(normalize_path(r"\\?\C:\Users\me\repo\"), "C:/Users/me/repo");
+        assert_eq!(normalize_path("/home/me/repo/"), "/home/me/repo");
+        assert_eq!(normalize_path("/"), "/");
+        assert!(path_within("/a/b/c", "/a/b"));
+        assert!(!path_within("/a/bc", "/a/b"));
     }
 }

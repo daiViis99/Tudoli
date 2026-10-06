@@ -577,8 +577,8 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 })?,
             };
             if let Some(existing) = t.project_for_path(&repo)? {
-                if existing.repo_path.as_deref().map(PathBuf::from).as_deref()
-                    == std::fs::canonicalize(&repo).ok().as_deref()
+                if existing.repo_path.as_deref()
+                    == Some(canonical_path(&repo.to_string_lossy()).as_str())
                 {
                     return ctx.print(&existing, |p| {
                         output::success(format!(

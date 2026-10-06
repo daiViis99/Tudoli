@@ -94,6 +94,20 @@ Run `tudoli instructions` to print a snippet for your `CLAUDE.md` / `AGENTS.md`.
 Agents can’t delete tasks or change settings and permissions by default; adjust per agent with
 `tudoli agent allow|deny|scope` or in **Settings → Agents & permissions**.
 
+## Windows install
+
+You don't need Rust or Visual Studio to get Tudoli on Windows — GitHub builds the installer:
+
+1. Open the repository's **Actions** tab → **Windows build** → pick the latest successful run
+   (or start one with *Run workflow*), then download the **tudoli-windows** artifact.
+   Tagged releases (`v*`) publish the same files under **Releases**.
+2. Run the setup `.exe` (or the `.msi`). The installer is unsigned, so Windows SmartScreen may
+   warn: *More info → Run anyway*.
+3. Start Tudoli, open **Settings → CLI & MCP** and click **Install CLI**; it is copied to
+   `%LOCALAPPDATA%\Programs\Tudoli` — add that folder to your `PATH`. (The standalone
+   `tudoli-cli-windows-x64.exe` from the artifact works too; rename it to `tudoli.exe`.)
+4. Connect agents: `claude mcp add tudoli -- tudoli mcp`, and run `tudoli init` inside a repo.
+
 ## Data
 
 The database lives at `~/.local/share/tudoli/tudoli.db` (Linux),

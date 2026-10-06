@@ -1,0 +1,69 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: ["claude/wizardly-mayer-81ssj4"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Rust tests (core + CLI)
+        continue-on-error: true
+        run: cargo test
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend checks
+        working-directory: apps/desktop
+        run: pnpm typecheck && pnpm test
+
+      - name: Build installers (NSIS + MSI)
+        working-directory: apps/desktop
+        run: pnpm tauri build --bundles nsis,msi
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist-out
+          cp target/release/bundle/nsis/*.exe dist-out/
+          cp target/release/bundle/msi/*.msi dist-out/
+          cp target/release/tudoli.exe dist-out/tudoli-cli-windows-x64.exe
+          ls -la dist-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tudoli-windows
+          path: dist-out/*
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-out/*

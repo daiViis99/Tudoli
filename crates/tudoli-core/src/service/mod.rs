@@ -5,6 +5,8 @@
 mod agents;
 mod misc;
 mod projects;
+
+pub use projects::canonical as canonical_path;
 mod tasks;
 
 use std::path::Path;

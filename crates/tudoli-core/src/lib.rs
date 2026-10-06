@@ -12,4 +12,4 @@ mod service;
 
 pub use error::{Error, ErrorBody, Result};
 pub use models::*;
-pub use service::Tudoli;
+pub use service::{canonical_path, Tudoli};
