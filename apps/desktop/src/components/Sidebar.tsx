@@ -8,6 +8,7 @@ import {
   FolderGit2,
   Hash,
   Inbox,
+  ShieldCheck,
   Layers,
   ListTodo,
   Moon,
@@ -18,7 +19,7 @@ import {
   CalendarRange,
 } from "lucide-react";
 import { call } from "../api/client";
-import { useProjects, useTags, useTasks, useViews } from "../api/hooks";
+import { useProjects, useProposals, useTags, useTasks, useViews } from "../api/hooks";
 import { isTauri } from "../api/client";
 import { usePrefs } from "../store/prefs";
 import { toast } from "../store/toast";
@@ -71,7 +72,8 @@ export function Sidebar() {
   const { data: tags = [] } = useTags();
   const { data: views = [] } = useViews();
   const { data: today = [] } = useTasks({ due_before: "today" });
-  const { data: queue = [] } = useTasks({ assignee: "agent:*" });
+  const { data: queue = [] } = useTasks({ assignee: "agent:*", blocked: false });
+  const { data: pendingReviews = [] } = useProposals("pending");
   const setNav = useUi((s) => s.setNav);
   const openSettings = useUi((s) => s.openSettings);
   const appearance = usePrefs((s) => s.appearance);
@@ -113,6 +115,7 @@ export function Sidebar() {
         </div>
         <div className="mt-3 space-y-px">
           <Item nav={{ kind: "queue" }} icon={<Bot size={15} />} label="Agent queue" count={queue.length} accent="var(--agent)" />
+          <Item nav={{ kind: "review" }} icon={<ShieldCheck size={15} />} label="Review inbox" count={pendingReviews.length} accent="var(--warning)" />
           <Item nav={{ kind: "activity" }} icon={<Activity size={15} />} label="Activity" />
         </div>
 

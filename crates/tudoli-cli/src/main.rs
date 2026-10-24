@@ -138,6 +138,9 @@ enum Command {
     /// Manage custom fields
     #[command(subcommand)]
     Field(FieldCmd),
+    /// Review inbox: what agents proposed or finished (user only for approve/reject)
+    #[command(subcommand)]
+    Review(ReviewCmd),
     /// Manage task dependencies (what blocks what)
     #[command(subcommand)]
     Dep(DepCmd),
@@ -271,6 +274,8 @@ enum AgentCmd {
         #[arg(required = true)]
         projects: Vec<String>,
     },
+    /// How much an agent may do alone: suggest | review | autonomous
+    Autonomy { name: String, level: String },
     /// Reset an agent to the default policy
     Reset { name: String },
     /// Show or change the default policy for agents without their own
@@ -279,10 +284,40 @@ enum AgentCmd {
         allow: Vec<String>,
         #[arg(long, value_delimiter = ',')]
         deny: Vec<String>,
+        /// Default autonomy for agents without their own policy
+        #[arg(long)]
+        autonomy: Option<String>,
     },
     /// Forget an agent
     #[command(visible_alias = "rm")]
     Remove { name: String },
+}
+
+#[derive(Subcommand)]
+enum ReviewCmd {
+    /// List proposals and review requests (pending by default)
+    #[command(visible_alias = "ls")]
+    List {
+        /// Include approved and rejected ones
+        #[arg(long, short = 'a')]
+        all: bool,
+        /// `agents` or `agent:<name>`
+        #[arg(long)]
+        actor: Option<String>,
+    },
+    /// Approve (applies a proposal / completes the task)
+    Approve {
+        /// Proposal ids, or `all`
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// Reject with an optional note the agent can read
+    Reject {
+        #[arg(required = true)]
+        ids: Vec<String>,
+        #[arg(long, short = 'm')]
+        note: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -540,6 +575,37 @@ struct Ctx {
 }
 
 impl Ctx {
+    /// Suggest-mode agents don't change anything directly: the call is stored as a proposal.
+    /// Returns true when it was intercepted (the pending answer has been printed).
+    fn gate(&self, method: &str, params: Value) -> Result<bool> {
+        self.gate_many(method, vec![params])
+    }
+
+    fn gate_many(&self, method: &str, items: Vec<Value>) -> Result<bool> {
+        let mut pending = Vec::new();
+        for p in &items {
+            if let Some(r) = self.t.gate(&self.actor, method, p)? {
+                pending.push(r);
+            }
+        }
+        if pending.is_empty() {
+            return Ok(false);
+        }
+        let show = |r: &Value| {
+            println!(
+                "⏳ proposal #{} saved: {} — waiting for the user to approve it in Tudoli",
+                r["proposal_id"],
+                r["summary"].as_str().unwrap_or_default()
+            );
+        };
+        if pending.len() == 1 {
+            self.print(&pending[0], show)?;
+        } else {
+            self.print(&pending, |list| list.iter().for_each(show))?;
+        }
+        Ok(true)
+    }
+
     fn print<T: Serialize>(&self, value: &T, human: impl FnOnce(&T)) -> Result<()> {
         if self.json {
             println!("{}", serde_json::to_string_pretty(value)?);
@@ -679,6 +745,12 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 color,
                 description,
             } => {
+                if ctx.gate(
+                    "create_project",
+                    json!({ "name": name, "key": key, "repo_path": repo, "color": color, "description": description }),
+                )? {
+                    return Ok(());
+                }
                 let p = t.create_project(
                     actor,
                     NewProject {
@@ -844,6 +916,9 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 position: None,
             };
             let task = if a.raw {
+                if ctx.gate("create_task", serde_json::to_value(&input)?)? {
+                    return Ok(());
+                }
                 t.create_task(actor, input)?
             } else {
                 // Quick-add tokens may name a project (^KEY), which must win over the default.
@@ -856,6 +931,11 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 } else {
                     input
                 };
+                let mut params = serde_json::to_value(&input)?;
+                params["text"] = json!(text);
+                if ctx.gate("quick_add", params)? {
+                    return Ok(());
+                }
                 t.quick_add(actor, &text, input)?
             };
             ctx.print(&task, |t| {
@@ -917,6 +997,11 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                     "nothing to change (see `tudoli edit --help`)",
                 ));
             }
+            let mut params = serde_json::to_value(&patch)?;
+            params["ref"] = json!(a.task);
+            if ctx.gate("update_task", params)? {
+                return Ok(());
+            }
             let task = t.update_task(actor, &a.task, patch)?;
             ctx.print(&task, |t| {
                 output::success(format!("Updated {}", output::task_line(t, 0)))
@@ -926,6 +1011,12 @@ fn run(cli: Cli, json: bool) -> Result<()> {
         Command::Done { tasks } => {
             if tasks.is_empty() {
                 return Err(Error::validation("which task? e.g. `tudoli done WEB-3`"));
+            }
+            if ctx.gate_many(
+                "complete_task",
+                tasks.iter().map(|r| json!({ "ref": r })).collect(),
+            )? {
+                return Ok(());
             }
             let mut results = Vec::new();
             for r in &tasks {
@@ -942,6 +1033,9 @@ fn run(cli: Cli, json: bool) -> Result<()> {
         }
 
         Command::Reopen { task } => {
+            if ctx.gate("reopen_task", json!({ "ref": task }))? {
+                return Ok(());
+            }
             let task = t.reopen_task(actor, &task)?;
             ctx.print(&task, |t| {
                 output::success(format!("Reopened {}", output::task_line(t, 0)))
@@ -951,6 +1045,12 @@ fn run(cli: Cli, json: bool) -> Result<()> {
         Command::Delete { tasks } => {
             if tasks.is_empty() {
                 return Err(Error::validation("which task? e.g. `tudoli rm WEB-3`"));
+            }
+            if ctx.gate_many(
+                "delete_task",
+                tasks.iter().map(|r| json!({ "ref": r })).collect(),
+            )? {
+                return Ok(());
             }
             let mut deleted = Vec::new();
             for r in &tasks {
@@ -1154,6 +1254,9 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 })
             }
             FieldCmd::Delete { id } => {
+                if ctx.gate("delete_field", json!({ "id": id }))? {
+                    return Ok(());
+                }
                 t.delete_field_def(actor, id)?;
                 ctx.print(&json!({ "deleted": id }), |_| {
                     output::success("Deleted field")
@@ -1185,7 +1288,36 @@ fn run(cli: Cli, json: bool) -> Result<()> {
             Ok(())
         }
 
+        Command::Review(cmd) => match cmd {
+            ReviewCmd::List { all, actor: who } => {
+                let list = t.list_proposals(
+                    actor,
+                    &ProposalFilter {
+                        status: (!all).then_some(ProposalStatus::Pending),
+                        actor: who,
+                        limit: None,
+                    },
+                )?;
+                ctx.print(&list, |l| output::proposals(l))
+            }
+            ReviewCmd::Approve { ids } => {
+                let done = decide(&ctx, ids, true, None)?;
+                ctx.print(&done, |l| output::proposals(l))
+            }
+            ReviewCmd::Reject { ids, note } => {
+                let done = decide(&ctx, ids, false, note)?;
+                ctx.print(&done, |l| output::proposals(l))
+            }
+        },
+
         Command::Dep(cmd) => {
+            let (method, a, b) = match &cmd {
+                DepCmd::Add { task, blocker } => ("add_dependency", task, blocker),
+                DepCmd::Remove { task, blocker } => ("remove_dependency", task, blocker),
+            };
+            if ctx.gate(method, json!({ "ref": a, "blocked_by": b }))? {
+                return Ok(());
+            }
             let task = match cmd {
                 DepCmd::Add { task, blocker } => t.add_dependency(actor, &task, &blocker)?,
                 DepCmd::Remove { task, blocker } => t.remove_dependency(actor, &task, &blocker)?,
@@ -1195,6 +1327,9 @@ fn run(cli: Cli, json: bool) -> Result<()> {
 
         Command::Plan(a) => {
             let input = plan_input(&ctx, a)?;
+            if ctx.gate("create_plan", serde_json::to_value(&input)?)? {
+                return Ok(());
+            }
             let res = t.create_plan(actor, input)?;
             ctx.print(&res, |r| {
                 output::success(format!("Planned {}", output::task_line(&r.goal, 0)));
@@ -1273,6 +1408,38 @@ fn plan_input(ctx: &Ctx, a: PlanArgs) -> Result<PlanInput> {
         input.project = ctx.project.clone();
     }
     Ok(input)
+}
+
+fn decide(
+    ctx: &Ctx,
+    ids: Vec<String>,
+    approve: bool,
+    note: Option<String>,
+) -> Result<Vec<Proposal>> {
+    let t = &ctx.t;
+    let ids: Vec<i64> = if ids.iter().any(|i| i == "all") {
+        t.list_proposals(
+            &ctx.actor,
+            &ProposalFilter {
+                status: Some(ProposalStatus::Pending),
+                ..Default::default()
+            },
+        )?
+        .into_iter()
+        .map(|p| p.id)
+        .collect()
+    } else {
+        ids.iter()
+            .map(|i| {
+                i.trim_start_matches('#')
+                    .parse()
+                    .map_err(|_| Error::validation(format!("invalid proposal id '{i}'")))
+            })
+            .collect::<Result<_>>()?
+    };
+    ids.into_iter()
+        .map(|id| t.decide_proposal(&ctx.actor, id, approve, note.clone()))
+        .collect()
 }
 
 fn queue_filter(ctx: &Ctx, q: &QueueArgs) -> TaskFilter {
@@ -1354,13 +1521,26 @@ fn agent_cmd(ctx: &Ctx, cmd: AgentCmd) -> Result<()> {
             let a = t.set_agent_policy(actor, &name, Some(policy))?;
             ctx.print(&a, show)
         }
+        AgentCmd::Autonomy { name, level } => {
+            let mut policy = current(&name)?;
+            policy.autonomy = level.parse()?;
+            let a = t.set_agent_policy(actor, &name, Some(policy))?;
+            ctx.print(&a, show)
+        }
         AgentCmd::Reset { name } => {
             let a = t.set_agent_policy(actor, &name, None)?;
             ctx.print(&a, show)
         }
-        AgentCmd::Default { allow, deny } => {
+        AgentCmd::Default {
+            allow,
+            deny,
+            autonomy,
+        } => {
             let mut policy = t.default_agent_policy()?;
-            if !allow.is_empty() || !deny.is_empty() {
+            if !allow.is_empty() || !deny.is_empty() || autonomy.is_some() {
+                if let Some(level) = &autonomy {
+                    policy.autonomy = level.parse()?;
+                }
                 for c in parse_caps(&allow)? {
                     policy.permissions.set(c, true);
                 }

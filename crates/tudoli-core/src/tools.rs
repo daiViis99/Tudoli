@@ -302,6 +302,16 @@ pub fn tools() -> Vec<Tool> {
             default_project: false,
         },
         Tool {
+            name: "list_proposals",
+            method: "list_proposals",
+            title: "My proposals and reviews",
+            description: "Your proposals and review requests with their status. If the user rejected something, `note` explains why — read it and fix the work. When your autonomy is `suggest`, changes you make are stored as proposals until the user approves them; when it is `review`, finishing a task only requests a review.",
+            schema: || object(json!({ "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }, "limit": { "type": "integer" } }), &[]),
+            read_only: true,
+            destructive: false,
+            default_project: false,
+        },
+        Tool {
             name: "get_agenda",
             method: "agenda",
             title: "Agenda",

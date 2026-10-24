@@ -137,12 +137,32 @@ Tools (all map onto the same core methods as the CLI):
 | `create_plan` | Goal + steps with `depends_on` (zero-based indexes), created atomically; `assignee: "agent:*"` queues the steps |
 | `add_dependency` / `remove_dependency` | Make a task wait for another (blocked tasks never appear in the agent queue) |
 | `agent_queue` / `claim_next_task` / `claim_task` / `release_task` | Agent work queue |
+| `list_proposals` | Your proposals/review requests and the user's decisions (with rejection notes) |
 | `list_statuses` / `list_tags` / `list_fields` | Workflow metadata |
 | `list_activity` | Audit log |
 | `create_project` | New project (optionally linked to a repo path) |
 
 Inside a linked repository the MCP server defaults `project` to that repo's project; pass
 `"project": "*"` for all projects.
+
+## Autonomy and the Review inbox
+
+Each agent has an autonomy level (set by the user; **new agents start in `review`**):
+
+| Level | What happens |
+| --- | --- |
+| `suggest` | Every change you make is stored as a *proposal* and the call **succeeds** with `{"pending_review": true, "proposal_id": N}`. Nothing is applied until the user approves it. Comments and claiming still work. |
+| `review` | Changes apply, but `done` / `complete_task` (and setting the status to Done) only moves the task to **Review** and opens a review request (`review_requested: true`). The user approves → Done, or rejects → back to In Progress with a note. |
+| `autonomous` | Everything applies immediately. |
+
+Don't retry a pending call. Check on decisions with `tudoli review list --actor agent:NAME -a` /
+the `list_proposals` MCP tool: a rejection carries a `note` (also posted as a task comment) —
+read it and fix the work. Agents can never approve or reject proposals.
+
+```sh
+tudoli review list|approve|reject ID... [-m NOTE]     # user
+tudoli agent autonomy claude review                   # user
+```
 
 ## Permissions
 

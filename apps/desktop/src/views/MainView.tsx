@@ -14,6 +14,7 @@ import {
   List,
   ListTodo,
   Save,
+  ShieldCheck,
   Search,
   Star,
   Trash2,
@@ -33,6 +34,7 @@ import { ListView } from "./ListView";
 import { KanbanView } from "./KanbanView";
 import { CalendarView } from "./CalendarView";
 import { ActivityView, AgentQueueView, UpcomingView } from "./AgentViews";
+import { ReviewInboxView } from "./ReviewInbox";
 
 interface Spec {
   title: string;
@@ -44,7 +46,7 @@ interface Spec {
   defaultGroup: GroupBy;
   quickAdd?: { project?: string; tags?: string[]; assignee?: string; due?: string };
   project?: string;
-  special?: "upcoming" | "queue" | "activity";
+  special?: "upcoming" | "queue" | "activity" | "review";
   showProject?: boolean;
   view?: SavedView;
 }
@@ -67,6 +69,8 @@ function useSpec(nav: Nav): Spec | null {
       return { title: "Calendar", icon: <CalendarDays size={18} />, filter: {}, layouts: ["calendar"], defaultLayout: "calendar", defaultGroup: "none", showProject: true };
     case "queue":
       return { title: "Agent queue", subtitle: "Work handed to AI agents", icon: <Bot size={18} className="text-agent" />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "queue", quickAdd: { assignee: "agent:*" } };
+    case "review":
+      return { title: "Review inbox", subtitle: "What your agents proposed or finished", icon: <ShieldCheck size={18} className="text-warning" />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "review" };
     case "activity":
       return { title: "Activity", subtitle: "Everything you and your agents changed", icon: <Activity size={18} />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "activity" };
     case "project": {
@@ -260,7 +264,7 @@ export function MainView() {
         </div>
       </header>
 
-      {spec.special !== "activity" && <QuickAdd defaults={spec.quickAdd ?? {}} />}
+      {spec.special !== "activity" && spec.special !== "review" && <QuickAdd defaults={spec.quickAdd ?? {}} />}
 
       <div
         className={cn("min-h-0 flex-1", layout === "list" || spec.special ? "overflow-y-auto" : "overflow-hidden")}
@@ -272,6 +276,7 @@ export function MainView() {
         {error && <Empty title="Could not load tasks" hint={errorMessage(error)} />}
         {spec.special === "queue" && <AgentQueueView />}
         {spec.special === "activity" && <ActivityView />}
+        {spec.special === "review" && <ReviewInboxView />}
         {spec.special === "upcoming" && <UpcomingView project={spec.project} />}
         {!spec.special && !error && (
           <>

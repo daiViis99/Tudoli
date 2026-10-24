@@ -22,6 +22,10 @@ you decide what each agent is allowed to do.
   views and an agenda.
 - **Agent queue:** hand work to agents (`A` key or `>agent`), agents `claim` tasks, comment their
   progress and complete them; you watch it live.
+- **Dependencies & goal plans:** tasks can block each other; agents only receive unblocked work,
+  and `tudoli plan` / MCP `create_plan` turns a goal into a dependent subtask graph atomically.
+- **Review inbox & autonomy:** per agent *suggest* (changes wait for approval), *review* (finished
+  work waits for approval) or *autonomous*; approve/reject with a note the agent can read.
 - **Permissions & audit log:** per-agent capabilities (read, create, update, delete, schedule,
   claim, comment) and project scopes; every change lands in the activity log with its actor.
 - **Fully customizable:** 8 built-in themes plus a theme editor with JSON import/export, accent

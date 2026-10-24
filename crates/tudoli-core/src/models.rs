@@ -174,26 +174,46 @@ pub struct Project {
 #[serde(default)]
 pub struct NewProject {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub repo_path: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub color: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub icon: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
 }
 
@@ -222,7 +242,10 @@ pub struct NewStatus {
 pub struct StatusPatch {
     pub name: Option<String>,
     pub category: Option<StatusCategory>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub color: Option<Option<String>>,
     pub position: Option<f64>,
 }
@@ -275,26 +298,43 @@ pub struct Task {
 #[serde(default)]
 pub struct NewTask {
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Project key, name or id. Defaults to the Inbox.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// Status name. Defaults to the first `todo` status.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
     /// Parent task reference (creates a subtask; inherits the parent's project).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_start: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_end: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub estimate_min: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reminders: Vec<String>,
     /// References of tasks that must be finished first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blocked_by: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
 }
 
@@ -302,38 +342,73 @@ pub struct NewTask {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TaskPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub parent: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub due: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub scheduled_start: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub scheduled_end: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub estimate_min: Option<Option<i64>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub assignee: Option<Option<String>>,
-    #[serde(deserialize_with = "double_option")]
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub recurrence: Option<Option<String>>,
     /// Replace all tags.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub add_tags: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remove_tags: Vec<String>,
     /// Add dependencies on these tasks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub add_blocked_by: Vec<String>,
     /// Remove dependencies on these tasks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remove_blocked_by: Vec<String>,
     /// Replace all links.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub add_links: Vec<String>,
     /// Set custom fields by name (`null` removes the value).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
 }
 
@@ -406,6 +481,9 @@ pub struct CompleteResult {
     pub task: Task,
     /// Next occurrence created for a recurring task.
     pub next: Option<Task>,
+    /// The agent only asked for a review; the task is not done yet.
+    #[serde(default)]
+    pub review_requested: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -518,36 +596,54 @@ pub enum SortKey {
 #[serde(default)]
 pub struct TaskFilter {
     /// Project key, name or id.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// Status names (any of).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub status: Vec<String>,
     /// Status categories (any of). When empty and `include_closed` is false, closed tasks are hidden.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub category: Vec<StatusCategory>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub priority: Vec<Priority>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_priority: Option<Priority>,
     /// All listed tags must be present.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// `me`, `agent:<name>`, `agent:*` (any agent) or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
     /// `agent:<name>`, `any` or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub claimed_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub due_before: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub due_after: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub has_due: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_to: Option<String>,
     /// Case-insensitive search in title, description and reference.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
     /// Only subtasks of this task.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     /// Only tasks without a parent.
     pub top_level: bool,
     pub include_closed: bool,
     /// `true` = only blocked tasks, `false` = only tasks that are ready to start.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked: Option<bool>,
     /// Only tasks completed on/after this date (implies include_closed).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub completed_after: Option<String>,
     pub sort: SortKey,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
 }
 
@@ -698,13 +794,140 @@ impl AgentPermissions {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+/// How much an agent may do without a human looking at it first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Autonomy {
+    /// Changes are stored as proposals; nothing is applied until the user approves.
+    Suggest,
+    /// Changes apply immediately, but finishing a task only requests a review.
+    Review,
+    /// Everything applies immediately.
+    Autonomous,
+}
+
+impl Autonomy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Autonomy::Suggest => "suggest",
+            Autonomy::Review => "review",
+            Autonomy::Autonomous => "autonomous",
+        }
+    }
+
+    /// Used for policies stored before autonomy existed: behaviour stays unchanged.
+    pub fn legacy() -> Self {
+        Autonomy::Autonomous
+    }
+}
+
+impl FromStr for Autonomy {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
+            "suggest" | "propose" => Autonomy::Suggest,
+            "review" | "supervised" => Autonomy::Review,
+            "autonomous" | "auto" | "full" => Autonomy::Autonomous,
+            other => {
+                return Err(Error::validation(format!(
+                    "unknown autonomy '{other}' (suggest, review, autonomous)"
+                )))
+            }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AgentPolicy {
     #[serde(flatten)]
     pub permissions: AgentPermissions,
     /// Restrict the agent to these project keys. `None` = all projects.
     #[serde(default)]
     pub projects: Option<Vec<String>>,
+    #[serde(default = "Autonomy::legacy")]
+    pub autonomy: Autonomy,
+}
+
+impl Default for AgentPolicy {
+    /// Policy for new agents: everything except deleting, and a human reviews finished work.
+    fn default() -> Self {
+        AgentPolicy {
+            permissions: AgentPermissions::default(),
+            projects: None,
+            autonomy: Autonomy::Review,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProposalKind {
+    /// A change an agent in `suggest` mode wants to make.
+    Change,
+    /// An agent in `review` mode says a task is finished.
+    Review,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProposalStatus {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+impl ProposalStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProposalStatus::Pending => "pending",
+            ProposalStatus::Approved => "approved",
+            ProposalStatus::Rejected => "rejected",
+        }
+    }
+}
+
+impl FromStr for ProposalStatus {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
+            "pending" | "open" => ProposalStatus::Pending,
+            "approved" => ProposalStatus::Approved,
+            "rejected" => ProposalStatus::Rejected,
+            other => {
+                return Err(Error::validation(format!(
+                    "unknown proposal status '{other}'"
+                )))
+            }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Proposal {
+    pub id: i64,
+    pub kind: ProposalKind,
+    pub actor: String,
+    /// Reference of the task a review request is about (or the task a change targets).
+    pub task_ref: Option<String>,
+    pub method: String,
+    pub params: Value,
+    pub summary: String,
+    pub status: ProposalStatus,
+    /// Reason given when rejecting (visible to the agent).
+    pub note: Option<String>,
+    pub result: Option<Value>,
+    pub created_at: DateTime<Utc>,
+    pub decided_at: Option<DateTime<Utc>>,
+    pub decided_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProposalFilter {
+    pub status: Option<ProposalStatus>,
+    /// `agent:<name>` or `agents` (any agent).
+    pub actor: Option<String>,
+    pub limit: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

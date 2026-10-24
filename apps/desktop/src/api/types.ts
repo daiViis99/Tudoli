@@ -5,6 +5,7 @@ export type StatusCategory = "todo" | "in_progress" | "done" | "cancelled";
 export type ViewLayout = "list" | "kanban" | "calendar";
 export type SortKey = "manual" | "priority" | "due" | "created" | "updated" | "title";
 export type FieldKind = "text" | "number" | "select" | "date" | "bool" | "url";
+export type Autonomy = "suggest" | "review" | "autonomous";
 export type Capability = "read" | "create" | "update" | "delete" | "schedule" | "claim" | "comment";
 
 export const PRIORITIES: Priority[] = ["urgent", "high", "medium", "low", "none"];
@@ -213,6 +214,7 @@ export interface AgentPolicy {
   claim: boolean;
   comment: boolean;
   projects: string[] | null;
+  autonomy: Autonomy;
 }
 
 export interface Agent {
@@ -233,6 +235,7 @@ export interface AgendaDay {
 export interface CompleteResult {
   task: Task;
   next: Task | null;
+  review_requested: boolean;
 }
 
 export type TokenKind = "tag" | "priority" | "due" | "project" | "recurrence" | "assignee";
@@ -291,4 +294,23 @@ export interface PlanInput {
 export interface PlanResult {
   goal: Task;
   steps: Task[];
+}
+
+export type ProposalKind = "change" | "review";
+export type ProposalStatus = "pending" | "approved" | "rejected";
+
+export interface Proposal {
+  id: number;
+  kind: ProposalKind;
+  actor: string;
+  task_ref: string | null;
+  method: string;
+  params: Record<string, unknown>;
+  summary: string;
+  status: ProposalStatus;
+  note: string | null;
+  result: unknown;
+  created_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
 }

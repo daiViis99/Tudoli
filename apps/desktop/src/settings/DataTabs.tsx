@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Archive, ArchiveRestore, Bot, FolderGit2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { call } from "../api/client";
 import { invalidateAll, useAgents, useDefaultPolicy, useFields, useProjects, useStatuses } from "../api/hooks";
-import { CAPABILITIES, type AgentPolicy, type Capability, type FieldKind, type StatusCategory } from "../api/types";
+import { CAPABILITIES, type AgentPolicy, type Autonomy, type Capability, type FieldKind, type StatusCategory } from "../api/types";
 import { queryClient } from "../lib/queryClient";
 import { toast } from "../store/toast";
 import { Button, Input, Section, Select, Switch } from "../components/ui";
@@ -198,15 +198,42 @@ const CAP_HINT: Record<Capability, string> = {
   comment: "Post progress comments",
 };
 
+const AUTONOMY: { value: Autonomy; label: string; hint: string }[] = [
+  { value: "suggest", label: "Suggest", hint: "Every change waits in the Review inbox for your approval" },
+  { value: "review", label: "Review", hint: "Changes apply; finishing a task asks for your review" },
+  { value: "autonomous", label: "Autonomous", hint: "Everything applies immediately" },
+];
+
 function PolicyEditor({ policy, onChange }: { policy: AgentPolicy; onChange: (p: AgentPolicy) => void }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
-      {CAPABILITIES.map((c) => (
-        <label key={c} className="flex items-center gap-2" title={CAP_HINT[c]}>
-          <Switch checked={policy[c]} onChange={(v) => onChange({ ...policy, [c]: v })} label={c} />
-          <span className={cn("text-[12.5px] capitalize", c === "delete" && policy[c] && "text-danger")}>{c}</span>
-        </label>
-      ))}
+    <div className="space-y-3">
+      <div>
+        <div className="mb-1 text-[12px] text-muted">Autonomy</div>
+        <div className="inline-flex rounded-ui-sm bg-surface-2 p-0.5 text-[12.5px]" role="radiogroup" aria-label="Autonomy">
+          {AUTONOMY.map((a) => (
+            <button
+              key={a.value}
+              type="button"
+              role="radio"
+              aria-checked={policy.autonomy === a.value}
+              title={a.hint}
+              onClick={() => onChange({ ...policy, autonomy: a.value })}
+              className={cn("rounded-[calc(var(--radius)*0.5)] px-3 py-1", policy.autonomy === a.value ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg")}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-1 text-[11.5px] text-muted">{AUTONOMY.find((a) => a.value === policy.autonomy)?.hint}</div>
+      </div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+        {CAPABILITIES.map((c) => (
+          <label key={c} className="flex items-center gap-2" title={CAP_HINT[c]}>
+            <Switch checked={policy[c]} onChange={(v) => onChange({ ...policy, [c]: v })} label={c} />
+            <span className={cn("text-[12.5px] capitalize", c === "delete" && policy[c] && "text-danger")}>{c}</span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

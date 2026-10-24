@@ -3,7 +3,8 @@
 use chrono::{DateTime, Datelike, Local, Utc};
 use owo_colors::{OwoColorize, Stream, Style};
 use tudoli_core::{
-    AgendaDay, Agent, Event, Priority, Project, ProjectContext, StatusCategory, Task, TaskDetail,
+    AgendaDay, Agent, Event, Priority, Project, ProjectContext, Proposal, ProposalKind,
+    ProposalStatus, StatusCategory, Task, TaskDetail,
 };
 
 fn paint(text: impl std::fmt::Display, style: Style) -> String {
@@ -338,6 +339,33 @@ pub fn events(list: &[Event]) {
     }
 }
 
+pub fn proposals(list: &[Proposal]) {
+    if list.is_empty() {
+        println!("{}", dim("Nothing to review."));
+    }
+    for p in list {
+        let mark = match p.status {
+            ProposalStatus::Pending => paint("●", Style::new().yellow()),
+            ProposalStatus::Approved => paint("✓", Style::new().green()),
+            ProposalStatus::Rejected => paint("✗", Style::new().red()),
+        };
+        let kind = match p.kind {
+            ProposalKind::Review => "review",
+            ProposalKind::Change => "change",
+        };
+        println!(
+            "{mark} {} {} {}  {}",
+            paint(format!("#{:<4}", p.id), Style::new().cyan()),
+            dim(format!("{kind:<6}")),
+            paint(&p.actor, Style::new().blue()),
+            p.summary
+        );
+        if let Some(note) = &p.note {
+            println!("      {} {note}", dim("note:"));
+        }
+    }
+}
+
 pub fn agents(list: &[Agent]) {
     if list.is_empty() {
         println!("{}", dim("No agents have connected yet."));
@@ -362,8 +390,9 @@ pub fn agents(list: &[Agent]) {
             .unwrap_or_default();
         let custom = if a.custom { "" } else { " (default policy)" };
         println!(
-            "{} {}{}{}  {}",
+            "{} [{}] {}{}{}  {}",
             paint(format!("{:<14}", a.name), Style::new().blue().bold()),
+            a.policy.autonomy.as_str(),
             caps.join(" "),
             dim(scope),
             dim(custom),

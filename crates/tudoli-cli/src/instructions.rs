@@ -28,6 +28,10 @@ Pick up work from the agent queue:
     tudoli next --claim               # claim the best task assigned to agents
     tudoli claim WEB-12 / tudoli release WEB-12
 
+Autonomy: the user decides how much you may do alone. If a command answers `pending_review`
+or `review_requested`, do not retry — your work waits for the user's approval
+(`tudoli review list --actor agent:<you> -a` shows decisions and rejection notes; fix and finish again).
+
 Report and finish:
 
     tudoli comment WEB-12 "What I did / found / am blocked on"

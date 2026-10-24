@@ -9,6 +9,7 @@ use crate::error::{Error, Result};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_init.sql"),
     include_str!("../migrations/002_deps.sql"),
+    include_str!("../migrations/003_review.sql"),
 ];
 
 pub const INBOX_KEY: &str = "INBOX";

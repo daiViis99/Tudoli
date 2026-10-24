@@ -80,6 +80,7 @@ export const ACTIONS: Action[] = [
   { id: "nav.all", title: "Go to All tasks", section: "Navigation", keys: ["g e"], run: go({ kind: "all" }) },
   { id: "nav.queue", title: "Go to Agent queue", section: "Navigation", keys: ["g a"], run: go({ kind: "queue" }) },
   { id: "nav.calendar", title: "Go to Calendar", section: "Navigation", keys: ["g c"], run: go({ kind: "calendar" }) },
+  { id: "nav.review", title: "Go to Review inbox", section: "Navigation", keys: ["g r"], run: go({ kind: "review" }) },
   { id: "nav.activity", title: "Go to Activity", section: "Navigation", keys: ["g l"], run: go({ kind: "activity" }) },
   { id: "list.next", title: "Next task", section: "Navigation", keys: ["j", "down"], run: () => ui().moveSelection(1) },
   { id: "list.prev", title: "Previous task", section: "Navigation", keys: ["k", "up"], run: () => ui().moveSelection(-1) },

@@ -10,6 +10,7 @@ export type Nav =
   | { kind: "queue" }
   | { kind: "calendar" }
   | { kind: "activity" }
+  | { kind: "review" }
   | { kind: "project"; key: string }
   | { kind: "tag"; name: string }
   | { kind: "view"; id: number };

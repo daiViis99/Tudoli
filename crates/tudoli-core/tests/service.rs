@@ -1,6 +1,14 @@
 use serde_json::json;
 use tudoli_core::*;
 
+/// New agents start in `review` mode; most tests want them to finish tasks directly.
+fn make_autonomous(t: &Tudoli, name: &str) {
+    let mut policy = t.default_agent_policy().unwrap();
+    policy.autonomy = Autonomy::Autonomous;
+    t.set_agent_policy(&Actor::User, name, Some(policy))
+        .unwrap();
+}
+
 fn setup() -> (Tudoli, Actor, Actor) {
     (
         Tudoli::open_in_memory().unwrap(),
@@ -198,6 +206,7 @@ fn agent_permissions_are_enforced() {
     let mut ro = AgentPolicy {
         permissions: AgentPermissions::none(),
         projects: None,
+        autonomy: Autonomy::Autonomous,
     };
     ro.permissions.read = true;
     t.set_agent_policy(&user, "reader", Some(ro)).unwrap();
@@ -231,6 +240,7 @@ fn agent_permissions_are_enforced() {
         Some(AgentPolicy {
             permissions: AgentPermissions::all(),
             projects: Some(vec!["INBOX".into()]),
+            autonomy: Autonomy::Autonomous,
         }),
     )
     .unwrap();
@@ -672,6 +682,7 @@ fn scheduling_and_agenda() {
 #[test]
 fn dispatch_round_trip_and_events() {
     let (t, user, agent) = setup();
+    make_autonomous(&t, "claude");
     let before = t.last_seq().unwrap();
     let created = api::dispatch(
         &t,

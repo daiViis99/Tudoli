@@ -103,6 +103,8 @@ pub const METHODS: &[&str] = &[
     "list_events",
     "last_seq",
     "list_agents",
+    "list_proposals",
+    "decide_proposal",
     "set_agent_policy",
     "remove_agent",
     "get_default_agent_policy",
@@ -132,6 +134,7 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "list_events",
     "last_seq",
     "list_agents",
+    "list_proposals",
     "get_default_agent_policy",
     "parse_quick_add",
     "parse_date",
@@ -149,6 +152,7 @@ pub const DESTRUCTIVE_METHODS: &[&str] = &[
     "delete_field",
     "delete_view",
     "delete_reminder",
+    "decide_proposal",
     "set_agent_policy",
     "remove_agent",
     "set_default_agent_policy",
@@ -165,6 +169,20 @@ pub fn is_destructive(method: &str) -> bool {
 }
 
 pub fn dispatch(t: &Tudoli, actor: &Actor, method: &str, params: Value) -> Result<Value> {
+    // Agents in `suggest` mode get a "pending review" answer instead of a change.
+    if let Some(pending) = t.gate(actor, method, &params)? {
+        return Ok(pending);
+    }
+    dispatch_ungated(t, actor, method, params)
+}
+
+/// Like [`dispatch`] but without the suggest-mode gate (used to replay approved proposals).
+pub(crate) fn dispatch_ungated(
+    t: &Tudoli,
+    actor: &Actor,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
     let p = obj(&params);
     match method {
         "info" => Ok(json!({
@@ -359,6 +377,15 @@ pub fn dispatch(t: &Tudoli, actor: &Actor, method: &str, params: Value) -> Resul
         }
         "list_events" => to_json(t.list_events(actor, &whole(&p)?)?),
         "last_seq" => Ok(json!(t.last_seq()?)),
+
+        // review inbox
+        "list_proposals" => to_json(t.list_proposals(actor, &whole(&p)?)?),
+        "decide_proposal" => to_json(t.decide_proposal(
+            actor,
+            req(&p, "id")?,
+            opt(&p, "approve")?.unwrap_or(true),
+            opt::<String>(&p, "note")?,
+        )?),
 
         // agents
         "list_agents" => to_json(t.list_agents()?),

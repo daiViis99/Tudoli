@@ -6,6 +6,7 @@ mod agents;
 mod deps;
 mod misc;
 mod projects;
+mod review;
 
 pub use projects::canonical as canonical_path;
 mod tasks;

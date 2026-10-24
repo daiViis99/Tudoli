@@ -54,6 +54,7 @@ fn full_agent_workflow() {
     let env = Env::new();
     let p = env.ok(None, &["init", "--key", "APP", "--name", "My App"]);
     assert_eq!(p["key"], "APP");
+    env.ok(None, &["agent", "autonomy", "claude", "autonomous"]);
 
     // tasks default to the repository's project
     let t = env.ok(None, &["add", "Fix login #auth !high @tomorrow 9:00"]);
@@ -252,6 +253,7 @@ fn mcp_round_trip() {
 fn plans_and_dependencies() {
     let env = Env::new();
     env.ok(None, &["init", "--key", "PL"]);
+    env.ok(None, &["agent", "autonomy", "claude", "autonomous"]);
     let plan = env.ok(
         None,
         &[
@@ -312,4 +314,68 @@ fn plans_and_dependencies() {
     let out = child.wait_with_output().unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["steps"][1]["blocked"], true);
+}
+
+#[test]
+fn review_inbox_workflow() {
+    let env = Env::new();
+    env.ok(None, &["init", "--key", "RV"]);
+    env.ok(None, &["add", "Ship it"]);
+
+    // default agents are in review mode: done only requests a review
+    env.ok(Some("claude"), &["claim", "RV-1"]);
+    let done = env.ok(Some("claude"), &["done", "RV-1"]);
+    assert_eq!(done[0]["review_requested"], true);
+    assert_eq!(done[0]["task"]["status"], "Review");
+    let pending = env.ok(None, &["review", "list"]);
+    assert_eq!(pending[0]["kind"], "review");
+    let id = pending[0]["id"].as_i64().unwrap().to_string();
+
+    // agents cannot approve (exit code 3)
+    let (code, _) = env.json(Some("claude"), &["review", "approve", &id]);
+    assert_eq!(code, 3);
+    env.ok(None, &["review", "approve", &id]);
+    assert_eq!(env.ok(None, &["show", "RV-1"])["category"], "done");
+
+    // suggest mode: edits become proposals, answered with success
+    env.ok(None, &["agent", "autonomy", "claude", "suggest"]);
+    let (code, res) = env.json(Some("claude"), &["add", "Idea from agent", "--raw"]);
+    assert_eq!(code, 0, "{res}");
+    assert_eq!(res["pending_review"], true);
+    assert_eq!(
+        env.ok(None, &["list", "--flat"]).as_array().unwrap().len(),
+        0
+    );
+    let res = env.ok(Some("claude"), &["edit", "RV-1", "--title", "Renamed"]);
+    assert_eq!(res["pending_review"], true);
+
+    let pending = env.ok(None, &["review", "list"]);
+    assert_eq!(pending.as_array().unwrap().len(), 2);
+    env.ok(
+        None,
+        &[
+            "review",
+            "reject",
+            &pending
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["summary"].as_str().unwrap().starts_with("Update"))
+                .unwrap()["id"]
+                .to_string(),
+            "-m",
+            "not now",
+        ],
+    );
+    env.ok(None, &["review", "approve", "all"]);
+    let tasks = env.ok(None, &["list", "-a", "--flat"]);
+    assert!(tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["title"] == "Idea from agent"));
+    // the rejected rename was not applied
+    assert_eq!(env.ok(None, &["show", "RV-1"])["title"], "Ship it");
+    let agents = env.ok(None, &["agent", "list"]);
+    assert_eq!(agents[0]["policy"]["autonomy"], "suggest");
 }

@@ -9,6 +9,8 @@ import type {
   FieldDef,
   NewTask,
   Project,
+  Proposal,
+  ProposalStatus,
   SavedView,
   Status,
   Tag,
@@ -96,6 +98,12 @@ export const useSettings = () =>
     staleTime: Infinity,
   });
 
+export const useProposals = (status?: ProposalStatus) =>
+  useQuery({
+    queryKey: ["tudoli", "proposals", status ?? "all"],
+    queryFn: () => call<Proposal[]>("list_proposals", status ? { status } : {}),
+  });
+
 export const useInfo = () =>
   useQuery({
     queryKey: ["tudoli", "info"],
@@ -123,7 +131,8 @@ export const useDeleteTask = () =>
   useCall<{ ref: string }, Task>("delete_task", { success: (t) => `Deleted ${t.ref}` });
 export const useCompleteTask = () =>
   useCall<{ ref: string }, CompleteResult>("complete_task", {
-    success: (r) => (r.next ? `Done — next ${r.next.ref} scheduled` : undefined),
+    success: (r) =>
+      r.review_requested ? `${r.task.ref} moved to Review` : r.next ? `Done — next ${r.next.ref} scheduled` : undefined,
   });
 export const useReopenTask = () => useCall<{ ref: string }, Task>("reopen_task");
 

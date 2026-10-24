@@ -717,9 +717,23 @@ impl Tudoli {
         }
         let mut next = None;
         if let Some(status) = patch.status.as_deref().filter(|s| !s.trim().is_empty()) {
-            let status = self.find_status(project_id, status)?;
+            let mut status = self.find_status(project_id, status)?;
+            // Agents that need review cannot mark work done by editing the status either.
+            let mut review_requested = false;
+            if status.category == StatusCategory::Done
+                && !before.category.is_closed()
+                && self.needs_review(actor)?
+            {
+                if let Some(review) = self.review_status(project_id)? {
+                    status = review;
+                    review_requested = true;
+                }
+            }
             if status.id != before.status_id {
                 self.set_status(id, &status)?;
+                if review_requested {
+                    self.record_review(actor, id)?;
+                }
                 if status.category == StatusCategory::Done && !before.category.is_closed() {
                     next = self.spawn_next_occurrence(actor, &self.task_by_id(id)?)?;
                 }
@@ -755,7 +769,7 @@ impl Tudoli {
         Ok(after)
     }
 
-    fn set_status(&self, id: i64, status: &crate::models::Status) -> Result<()> {
+    pub(crate) fn set_status(&self, id: i64, status: &crate::models::Status) -> Result<()> {
         let completed = status.category.is_closed().then(|| ts(Utc::now()));
         self.conn.execute(
             "UPDATE tasks SET status_id = ?1,
@@ -880,7 +894,13 @@ impl Tudoli {
             return Ok(CompleteResult {
                 task: before,
                 next: None,
+                review_requested: false,
             });
+        }
+        if !before.category.is_closed() && self.needs_review(actor)? {
+            if let Some(review) = self.review_status(before.project_id)? {
+                return self.request_review(actor, &before, &review);
+            }
         }
         in_tx(&self.conn, || {
             let done = self.default_status(before.project_id, StatusCategory::Done)?;
@@ -900,7 +920,11 @@ impl Tudoli {
                 format!("Completed {} \"{}\"", task.reference, task.title),
                 json!({ "status": [before.status, task.status], "next": next.as_ref().map(|n| &n.reference) }),
             )?;
-            Ok(CompleteResult { task, next })
+            Ok(CompleteResult {
+                task,
+                next,
+                review_requested: false,
+            })
         })
     }
 

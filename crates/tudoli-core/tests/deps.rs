@@ -65,6 +65,9 @@ fn blocked_tasks_are_skipped_by_the_agent_queue() {
     assert_eq!(ready.len(), 1);
 
     // finishing A unblocks B and says so in the log
+    let mut policy = t.default_agent_policy().unwrap();
+    policy.autonomy = Autonomy::Autonomous;
+    t.set_agent_policy(&user, "claude", Some(policy)).unwrap();
     t.claim_task(&agent, &a.reference).unwrap();
     t.complete_task(&agent, &a.reference).unwrap();
     let b = t.get_task(&user, &b.reference).unwrap();
