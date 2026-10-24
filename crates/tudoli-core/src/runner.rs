@@ -350,7 +350,8 @@ pub fn is_git_repo(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// `<program> --version`, to validate an agent command template ("Test" button).
+/// Check that an agent command can be started: the program must be found and spawn. Its
+/// `--version` output is shown when available (not every program supports the flag).
 pub fn probe_command(template: &str, extra_dirs: &[PathBuf]) -> Result<String> {
     let args = split_command(template)?;
     let program = resolve_program(&args[0], extra_dirs, None)
@@ -360,7 +361,9 @@ pub fn probe_command(template: &str, extra_dirs: &[PathBuf]) -> Result<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = c.spawn()?;
+    let mut child = c.spawn().map_err(|e| {
+        Error::validation(format!("{} could not be started: {e}", program.display()))
+    })?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         if let Some(status) = child.try_wait()? {
@@ -371,25 +374,18 @@ pub fn probe_command(template: &str, extra_dirs: &[PathBuf]) -> Result<String> {
                 String::from_utf8_lossy(&out.stderr)
             );
             let first = text.lines().next().unwrap_or("").trim().to_string();
-            return if status.success() {
-                Ok(format!(
-                    "{} — {}",
-                    program.display(),
-                    if first.is_empty() { "ok" } else { &first }
-                ))
+            return Ok(if status.success() && !first.is_empty() {
+                format!("{} — {first}", program.display())
             } else {
-                Err(Error::validation(format!(
-                    "`{} --version` failed: {first}",
-                    args[0]
-                )))
-            };
+                format!("found {} (no version information)", program.display())
+            });
         }
         if std::time::Instant::now() > deadline {
             let _ = child.kill();
-            return Err(Error::validation(format!(
-                "`{} --version` timed out",
-                args[0]
-            )));
+            return Ok(format!(
+                "found {} (it did not answer --version)",
+                program.display()
+            ));
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
