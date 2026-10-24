@@ -1,4 +1,4 @@
-import { Bot, CalendarClock, Check, Repeat, X } from "lucide-react";
+import { Bot, CalendarClock, Check, Lock, Repeat, X } from "lucide-react";
 import { parseISO } from "date-fns";
 import type { Priority, Status, StatusCategory, Task } from "../api/types";
 import { agentName, cn, describeRecurrence, formatWhen, isDueToday, isOverdue } from "../lib/format";
@@ -145,6 +145,19 @@ export function DueBadge({ task }: { task: Task }) {
       <CalendarClock size={12} />
       {formatWhen(task.due_at, task.due_all_day)}
       {task.recurrence && <Repeat size={11} className="opacity-70" aria-label={describeRecurrence(task.recurrence)} />}
+    </span>
+  );
+}
+
+export function BlockedBadge({ task }: { task: Task }) {
+  if (!task.blocked) return null;
+  return (
+    <span
+      title={`Waiting for ${task.blocked_by.join(", ")}`}
+      className="inline-flex h-5 items-center gap-1 rounded-full bg-danger/10 px-1.5 text-[11px] font-medium text-danger"
+    >
+      <Lock size={11} />
+      {task.blocked_by.length > 1 ? `${task.blocked_by.length} blockers` : task.blocked_by[0]}
     </span>
   );
 }

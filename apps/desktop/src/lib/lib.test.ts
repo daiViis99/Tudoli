@@ -30,6 +30,8 @@ const task = (over: Partial<Task>): Task => ({
   links: [],
   tags: [],
   fields: {},
+  blocked_by: [],
+  blocked: false,
   position: 1,
   subtasks_total: 0,
   subtasks_done: 0,

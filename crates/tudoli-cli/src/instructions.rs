@@ -36,6 +36,9 @@ Report and finish:
 
 Create and plan:
 
+    tudoli plan "Goal" -s "Step one" -s "Step two <- 1"   # steps with dependencies, atomic
+    tudoli dep add KEY-3 KEY-2                           # KEY-3 waits for KEY-2
+
     tudoli add "Fix flaky test #ci !high @tomorrow"     # quick-add syntax
     tudoli add "Write migration" --parent WEB-12        # subtask
     tudoli schedule WEB-12 --start "fri 14:00" --duration 90 --remind "fri 13:45"

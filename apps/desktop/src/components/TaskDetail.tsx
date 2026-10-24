@@ -10,6 +10,7 @@ import {
   Gauge,
   Hash,
   History,
+  Lock,
   Link2,
   MoreHorizontal,
   Plus,
@@ -377,6 +378,7 @@ function DetailBody({ task }: { task: Detail }) {
         </div>
 
         <Subtasks task={task} />
+        <Dependencies task={task} />
         <Links task={task} onChange={(links) => patch({ links })} />
         <Reminders task={task} />
         <Comments task={task} />
@@ -645,6 +647,55 @@ function HistoryList({ task }: { task: Detail }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function Dependencies({ task }: { task: Detail }) {
+  const update = useUpdateTask();
+  const select = useUi((s) => s.select);
+  const [text, setText] = useState("");
+  if (!task.blockers.length && !task.blocking.length && !text && task.category === "done") return null;
+  const row = (t: Detail["blockers"][number], removable: boolean) => (
+    <div key={t.id} className="group flex h-8 items-center gap-2 rounded-ui-sm px-1.5 hover:bg-surface-2">
+      <StatusIcon category={t.category} size={14} />
+      <button type="button" onClick={() => select(t.ref)} className={cn("flex-1 truncate text-left text-[13px]", (t.category === "done" || t.category === "cancelled") && "text-muted line-through")}>
+        {t.title}
+      </button>
+      <span className="font-mono text-[10.5px] text-muted/70">{t.ref}</span>
+      {removable && (
+        <button type="button" aria-label={`Remove dependency on ${t.ref}`} onClick={() => update.mutate({ ref: task.ref, remove_blocked_by: [t.ref] })} className="text-muted opacity-0 group-hover:opacity-100">
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className="mt-6">
+      <Section title={`Dependencies${task.blocked ? " · blocked" : ""}`}>
+        <div className="space-y-px">
+          {task.blockers.length > 0 && <div className="flex items-center gap-1.5 px-1.5 pt-1 text-[11.5px] text-muted"><Lock size={11} /> Waiting for</div>}
+          {task.blockers.map((b) => row(b, true))}
+          <div className="flex h-8 items-center gap-2 px-1.5">
+            <Plus size={14} className="text-muted" />
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && text.trim()) {
+                  update.mutate({ ref: task.ref, add_blocked_by: [text.trim().toUpperCase()] });
+                  setText("");
+                }
+              }}
+              placeholder="Blocked by… (task reference, e.g. WEB-3)"
+              aria-label="Add dependency"
+              className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted/70"
+            />
+          </div>
+          {task.blocking.length > 0 && <div className="px-1.5 pt-2 text-[11.5px] text-muted">Blocking</div>}
+          {task.blocking.map((b) => row(b, false))}
+        </div>
+      </Section>
     </div>
   );
 }

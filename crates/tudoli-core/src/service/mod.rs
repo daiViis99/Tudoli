@@ -3,6 +3,7 @@
 //! entry to the `events` table (audit log + change feed) in one transaction.
 
 mod agents;
+mod deps;
 mod misc;
 mod projects;
 
@@ -167,12 +168,22 @@ impl Tudoli {
     }
 }
 
-/// Run `f` inside a transaction (committed on success, rolled back on error).
+/// Run `f` atomically (committed on success, rolled back on error).
+///
+/// Implemented with SAVEPOINTs, so it nests: the outermost call is the real transaction and
+/// inner calls (e.g. `create_plan` creating many tasks) roll back only their own work on error.
 pub(crate) fn in_tx<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
-    let tx = conn.unchecked_transaction()?;
-    let out = f()?;
-    tx.commit()?;
-    Ok(out)
+    conn.execute_batch("SAVEPOINT tudoli_tx")?;
+    match f() {
+        Ok(out) => {
+            conn.execute_batch("RELEASE tudoli_tx")?;
+            Ok(out)
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO tudoli_tx; RELEASE tudoli_tx");
+            Err(e)
+        }
+    }
 }
 
 pub(crate) fn clean_opt(s: Option<String>) -> Option<String> {

@@ -104,6 +104,12 @@ pub fn task_line(t: &Task, indent: usize) -> String {
     if t.subtasks_total > 0 {
         parts.push(dim(format!("{}/{}", t.subtasks_done, t.subtasks_total)));
     }
+    if t.blocked {
+        parts.push(paint(
+            format!("⛔ blocked by {}", t.blocked_by.join(", ")),
+            Style::new().red(),
+        ));
+    }
     if let Some(c) = &t.claimed_by {
         parts.push(paint(
             format!("⚙ {}", c.trim_start_matches("agent:")),
@@ -211,6 +217,18 @@ pub fn task_detail(d: &TaskDetail) {
         println!();
         for l in &t.links {
             println!("{} {l}", dim("↗"));
+        }
+    }
+    if !d.blockers.is_empty() {
+        println!("\n{}", paint("Blocked by", Style::new().bold()));
+        for b in &d.blockers {
+            println!("{}", task_line(b, 1));
+        }
+    }
+    if !d.blocking.is_empty() {
+        println!("\n{}", paint("Blocking", Style::new().bold()));
+        for b in &d.blocking {
+            println!("{}", task_line(b, 1));
         }
     }
     if !d.subtasks.is_empty() {

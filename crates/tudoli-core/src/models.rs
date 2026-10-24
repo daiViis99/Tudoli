@@ -255,6 +255,10 @@ pub struct Task {
     pub links: Vec<String>,
     pub tags: Vec<String>,
     pub fields: BTreeMap<String, Value>,
+    /// References of tasks that must be finished first (only unresolved blockers).
+    pub blocked_by: Vec<String>,
+    /// True while at least one blocker is still open.
+    pub blocked: bool,
     pub position: f64,
     pub subtasks_total: i64,
     pub subtasks_done: i64,
@@ -289,6 +293,8 @@ pub struct NewTask {
     pub links: Vec<String>,
     pub fields: BTreeMap<String, Value>,
     pub reminders: Vec<String>,
+    /// References of tasks that must be finished first.
+    pub blocked_by: Vec<String>,
     pub position: Option<f64>,
 }
 
@@ -319,6 +325,10 @@ pub struct TaskPatch {
     pub tags: Option<Vec<String>>,
     pub add_tags: Vec<String>,
     pub remove_tags: Vec<String>,
+    /// Add dependencies on these tasks.
+    pub add_blocked_by: Vec<String>,
+    /// Remove dependencies on these tasks.
+    pub remove_blocked_by: Vec<String>,
     /// Replace all links.
     pub links: Option<Vec<String>>,
     pub add_links: Vec<String>,
@@ -344,6 +354,8 @@ impl TaskPatch {
             && self.tags.is_none()
             && self.add_tags.is_empty()
             && self.remove_tags.is_empty()
+            && self.add_blocked_by.is_empty()
+            && self.remove_blocked_by.is_empty()
             && self.links.is_none()
             && self.add_links.is_empty()
             && self.fields.is_empty()
@@ -380,6 +392,10 @@ pub struct TaskDetail {
     pub task: Task,
     pub parent: Option<Task>,
     pub subtasks: Vec<Task>,
+    /// Every task this one depends on (including finished ones).
+    pub blockers: Vec<Task>,
+    /// Tasks waiting for this one.
+    pub blocking: Vec<Task>,
     pub comments: Vec<Comment>,
     pub reminders: Vec<Reminder>,
     pub history: Vec<Event>,
@@ -527,6 +543,8 @@ pub struct TaskFilter {
     /// Only tasks without a parent.
     pub top_level: bool,
     pub include_closed: bool,
+    /// `true` = only blocked tasks, `false` = only tasks that are ready to start.
+    pub blocked: Option<bool>,
     /// Only tasks completed on/after this date (implies include_closed).
     pub completed_after: Option<String>,
     pub sort: SortKey,
@@ -726,4 +744,40 @@ where
     D: Deserializer<'de>,
 {
     Deserialize::deserialize(de).map(Some)
+}
+
+/// One step of a plan created with `create_plan`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanStep {
+    pub title: String,
+    pub description: Option<String>,
+    /// Zero-based indexes of earlier or later steps that must finish first.
+    pub depends_on: Vec<usize>,
+    pub priority: Option<Priority>,
+    pub estimate_min: Option<i64>,
+    pub assignee: Option<String>,
+    pub tags: Vec<String>,
+    pub due: Option<String>,
+}
+
+/// A goal broken down into dependent steps, created atomically.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanInput {
+    pub goal: String,
+    pub description: Option<String>,
+    pub project: Option<String>,
+    pub priority: Option<Priority>,
+    pub due: Option<String>,
+    pub tags: Vec<String>,
+    /// Default assignee for the steps (e.g. `agent:*` to queue them for agents).
+    pub assignee: Option<String>,
+    pub steps: Vec<PlanStep>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanResult {
+    pub goal: Task,
+    pub steps: Vec<Task>,
 }

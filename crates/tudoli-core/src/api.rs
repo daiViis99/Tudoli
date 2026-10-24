@@ -80,6 +80,9 @@ pub const METHODS: &[&str] = &[
     "add_reminder",
     "delete_reminder",
     "schedule_task",
+    "add_dependency",
+    "remove_dependency",
+    "create_plan",
     "claim_task",
     "release_task",
     "claim_next",
@@ -109,6 +112,57 @@ pub const METHODS: &[&str] = &[
     "describe_recurrence",
     "export",
 ];
+
+/// Methods that never change anything.
+pub const READ_ONLY_METHODS: &[&str] = &[
+    "info",
+    "list_projects",
+    "get_project",
+    "project_for_path",
+    "list_statuses",
+    "list_tasks",
+    "get_task",
+    "agent_queue",
+    "agenda",
+    "get_context",
+    "list_tags",
+    "list_fields",
+    "list_views",
+    "get_settings",
+    "list_events",
+    "last_seq",
+    "list_agents",
+    "get_default_agent_policy",
+    "parse_quick_add",
+    "parse_date",
+    "describe_recurrence",
+    "export",
+];
+
+/// Methods that delete data or change structure/permissions. Voice asks for confirmation
+/// before running these; autonomy levels treat them as the most sensitive.
+pub const DESTRUCTIVE_METHODS: &[&str] = &[
+    "delete_project",
+    "delete_status",
+    "delete_task",
+    "delete_tag",
+    "delete_field",
+    "delete_view",
+    "delete_reminder",
+    "set_agent_policy",
+    "remove_agent",
+    "set_default_agent_policy",
+    "set_setting",
+];
+
+/// True for every method that can change state (everything not read-only).
+pub fn is_mutating(method: &str) -> bool {
+    !READ_ONLY_METHODS.contains(&method)
+}
+
+pub fn is_destructive(method: &str) -> bool {
+    DESTRUCTIVE_METHODS.contains(&method)
+}
 
 pub fn dispatch(t: &Tudoli, actor: &Actor, method: &str, params: Value) -> Result<Value> {
     let p = obj(&params);
@@ -207,6 +261,17 @@ pub fn dispatch(t: &Tudoli, actor: &Actor, method: &str, params: Value) -> Resul
                 .transpose()?;
             Ok(json!({ "task": task, "reminder": reminder }))
         }
+
+        // dependencies & plans
+        "add_dependency" => {
+            to_json(t.add_dependency(actor, &task_ref(&p)?, &req::<String>(&p, "blocked_by")?)?)
+        }
+        "remove_dependency" => to_json(t.remove_dependency(
+            actor,
+            &task_ref(&p)?,
+            &req::<String>(&p, "blocked_by")?,
+        )?),
+        "create_plan" => to_json(t.create_plan(actor, whole(&p)?)?),
 
         // agent queue
         "claim_task" => to_json(t.claim_task(actor, &task_ref(&p)?)?),
@@ -320,5 +385,40 @@ pub fn dispatch(t: &Tudoli, actor: &Actor, method: &str, params: Value) -> Resul
         "export" => t.export(),
 
         other => Err(Error::validation(format!("unknown method '{other}'"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_method_is_classified() {
+        for m in READ_ONLY_METHODS {
+            assert!(
+                METHODS.contains(m),
+                "read-only list names unknown method {m}"
+            );
+        }
+        for m in DESTRUCTIVE_METHODS {
+            assert!(
+                METHODS.contains(m),
+                "destructive list names unknown method {m}"
+            );
+            assert!(
+                is_mutating(m),
+                "{m} cannot be both read-only and destructive"
+            );
+        }
+        // Mutating methods are everything else; make sure the lists are not stale.
+        let mutating = METHODS.iter().filter(|m| is_mutating(m)).count();
+        assert_eq!(mutating + READ_ONLY_METHODS.len(), METHODS.len());
+    }
+
+    #[test]
+    fn unknown_read_methods_are_treated_as_mutating() {
+        assert!(is_mutating("something_new"));
+        assert!(!is_mutating("list_tasks"));
+        assert!(is_destructive("delete_task"));
     }
 }

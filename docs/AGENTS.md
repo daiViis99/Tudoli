@@ -30,12 +30,26 @@ Exit codes: `0` ok · `1` internal · `2` not found · `3` permission denied · 
 Never delete tasks unless asked — set `--status Cancelled` instead. Deleting is disabled for agents
 by default.
 
+## Dependencies and plans
+
+Tasks can wait for other tasks (`blocked_by`). Blocked tasks are skipped by `tudoli queue` /
+`next --claim` / `agent_queue`, and `claim` on a blocked task fails with exit code 5. Finishing or
+cancelling a blocker unblocks its dependents (logged as `task.unblocked`). To break a goal down,
+call `create_plan` once instead of creating tasks one by one:
+
+```json
+{ "goal": "Ship dark mode", "assignee": "agent:*",
+  "steps": [ { "title": "Design tokens" },
+             { "title": "Implement toggle", "depends_on": [0] },
+             { "title": "Tests", "depends_on": [1] } ] }
+```
+
 ## CLI reference
 
 ```text
 tudoli init [--name N] [--key K] [--path DIR]     link a git repo to a project
 tudoli project list|add|show|edit|archive|unarchive|rm
-tudoli list [-s STATUS] [-c CATEGORY] [-p PRIORITY] [--min-priority P] [-t TAG]...
+tudoli list [--blocked | --ready] [-s STATUS] [-c CATEGORY] [-p PRIORITY] [--min-priority P] [-t TAG]...
             [--assignee me|agent:NAME|agent:*|none] [--claimed-by agent:NAME|any|none]
             [--due-before D] [--due-after D] [--today] [--overdue] [-q TEXT]
             [--parent REF] [-a include closed] [-A all projects] [--flat]
@@ -56,6 +70,9 @@ tudoli schedule REF [--due D] [--start D] [--end D | --duration MIN] [--remind D
 tudoli agenda [--days 7] [--from D] [-A]
 tudoli queue [-u include unassigned] [-t TAG] [-A] [-n N]
 tudoli next [--claim] [-u] [-t TAG] [-A]
+tudoli dep add TASK BLOCKER | tudoli dep rm TASK BLOCKER   TASK waits for BLOCKER (cycles rejected)
+tudoli plan "Goal" -s "Design" -s "Build <- 1" -s "Test <- 2" [--assign agent]
+tudoli plan --file plan.json|-                           same, from JSON (see create_plan below)
 tudoli claim REF | tudoli release REF [--keep-status]
 tudoli context [-A]
 tudoli log [--since D] [--actor user|agents|agent:NAME] [--task REF] [-n N]
@@ -117,6 +134,8 @@ Tools (all map onto the same core methods as the CLI):
 | `add_comment` | Progress notes |
 | `schedule_task` | Due date, time block (`start` + `end`/`duration_min`), reminder, recurrence |
 | `get_agenda` | Upcoming days grouped |
+| `create_plan` | Goal + steps with `depends_on` (zero-based indexes), created atomically; `assignee: "agent:*"` queues the steps |
+| `add_dependency` / `remove_dependency` | Make a task wait for another (blocked tasks never appear in the agent queue) |
 | `agent_queue` / `claim_next_task` / `claim_task` / `release_task` | Agent work queue |
 | `list_statuses` / `list_tags` / `list_fields` | Workflow metadata |
 | `list_activity` | Audit log |

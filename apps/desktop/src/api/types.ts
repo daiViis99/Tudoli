@@ -59,6 +59,9 @@ export interface Task {
   links: string[];
   tags: string[];
   fields: Record<string, unknown>;
+  /** References of unresolved blockers. */
+  blocked_by: string[];
+  blocked: boolean;
   position: number;
   subtasks_total: number;
   subtasks_done: number;
@@ -98,6 +101,8 @@ export interface TudoliEvent {
 export interface TaskDetail extends Task {
   parent: Task | null;
   subtasks: Task[];
+  blockers: Task[];
+  blocking: Task[];
   comments: Comment[];
   reminders: Reminder[];
   history: TudoliEvent[];
@@ -121,6 +126,7 @@ export interface TaskFilter {
   parent?: string | null;
   top_level?: boolean;
   include_closed?: boolean;
+  blocked?: boolean | null;
   completed_after?: string | null;
   sort?: SortKey;
   limit?: number | null;
@@ -143,6 +149,7 @@ export interface NewTask {
   links?: string[];
   fields?: Record<string, unknown>;
   reminders?: string[];
+  blocked_by?: string[];
   position?: number;
 }
 
@@ -163,6 +170,8 @@ export interface TaskPatch {
   tags?: string[];
   add_tags?: string[];
   remove_tags?: string[];
+  add_blocked_by?: string[];
+  remove_blocked_by?: string[];
   links?: string[];
   add_links?: string[];
   fields?: Record<string, unknown>;
@@ -255,4 +264,31 @@ export interface DueReminder {
 export interface ApiError {
   code: string;
   message: string;
+}
+
+export interface PlanStep {
+  title: string;
+  description?: string;
+  depends_on?: number[];
+  priority?: Priority;
+  estimate_min?: number;
+  assignee?: string;
+  tags?: string[];
+  due?: string;
+}
+
+export interface PlanInput {
+  goal: string;
+  description?: string;
+  project?: string;
+  priority?: Priority;
+  due?: string;
+  tags?: string[];
+  assignee?: string;
+  steps: PlanStep[];
+}
+
+export interface PlanResult {
+  goal: Task;
+  steps: Task[];
 }

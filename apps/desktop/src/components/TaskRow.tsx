@@ -5,7 +5,7 @@ import type { Status, Task } from "../api/types";
 import { usePrefs } from "../store/prefs";
 import { useUi } from "../store/ui";
 import { cn, isClosed } from "../lib/format";
-import { AgentBadge, DueBadge, PriorityIcon, SubtaskProgress, TagChip, TaskCheck } from "./TaskBits";
+import { AgentBadge, BlockedBadge, DueBadge, PriorityIcon, SubtaskProgress, TagChip, TaskCheck } from "./TaskBits";
 
 export const TaskRow = memo(function TaskRow({
   task,
@@ -63,6 +63,7 @@ export const TaskRow = memo(function TaskRow({
           </span>
         )}
         {task.description.trim() && <MessageSquareText size={12} className="text-muted/60" aria-label="Has description" />}
+        <BlockedBadge task={task} />
         <SubtaskProgress task={task} />
         <span className="hidden gap-1 md:flex">
           {task.tags.slice(0, 3).map((t) => (

@@ -138,6 +138,11 @@ enum Command {
     /// Manage custom fields
     #[command(subcommand)]
     Field(FieldCmd),
+    /// Manage task dependencies (what blocks what)
+    #[command(subcommand)]
+    Dep(DepCmd),
+    /// Break a goal into dependent steps (atomic). Steps: -s "Title" or -s "Title <- 1,2"
+    Plan(PlanArgs),
     /// Manage agent permissions
     #[command(subcommand)]
     Agent(AgentCmd),
@@ -280,8 +285,46 @@ enum AgentCmd {
     Remove { name: String },
 }
 
+#[derive(Subcommand)]
+enum DepCmd {
+    /// `TASK` waits for `BLOCKER`
+    Add { task: String, blocker: String },
+    /// `TASK` no longer waits for `BLOCKER`
+    #[command(visible_alias = "rm")]
+    Remove { task: String, blocker: String },
+}
+
+#[derive(Args)]
+struct PlanArgs {
+    /// The goal (becomes the parent task)
+    goal: Option<String>,
+    /// Step title; append ` <- 1,2` to depend on steps 1 and 2 (1-based). Repeatable.
+    #[arg(long = "step", short = 's')]
+    steps: Vec<String>,
+    /// Read the whole plan as JSON from a file (`-` = stdin); see `create_plan` in docs/AGENTS.md
+    #[arg(long, value_name = "FILE")]
+    file: Option<String>,
+    #[arg(long, short = 'd')]
+    description: Option<String>,
+    #[arg(long, short = 'p')]
+    priority: Option<String>,
+    #[arg(long)]
+    due: Option<String>,
+    #[arg(long, short = 't')]
+    tag: Vec<String>,
+    /// Default assignee of the steps (`agent` queues them for agents)
+    #[arg(long)]
+    assign: Option<String>,
+}
+
 #[derive(Args)]
 struct ListArgs {
+    /// Only blocked tasks
+    #[arg(long, conflicts_with = "ready")]
+    blocked: bool,
+    /// Only tasks that are ready to start (not blocked)
+    #[arg(long)]
+    ready: bool,
     /// Status name(s)
     #[arg(long, short = 's', value_delimiter = ',')]
     status: Vec<String>,
@@ -344,6 +387,9 @@ enum SortArg {
 
 #[derive(Args)]
 struct AddArgs {
+    /// Task(s) that must be finished first
+    #[arg(long = "blocked-by")]
+    blocked_by: Vec<String>,
     /// Title (with optional quick-add tokens)
     #[arg(required = true, num_args = 1..)]
     text: Vec<String>,
@@ -389,6 +435,12 @@ struct AddArgs {
 #[derive(Args)]
 struct EditArgs {
     task: String,
+    /// Add a dependency on this task
+    #[arg(long = "blocked-by")]
+    blocked_by: Vec<String>,
+    /// Remove the dependency on this task
+    #[arg(long)]
+    unblock: Vec<String>,
     #[arg(long)]
     title: Option<String>,
     #[arg(long, short = 'd')]
@@ -726,6 +778,13 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 search: a.search,
                 parent: a.parent,
                 include_closed: a.all,
+                blocked: if a.blocked {
+                    Some(true)
+                } else if a.ready {
+                    Some(false)
+                } else {
+                    None
+                },
                 sort: match a.sort {
                     SortArg::Manual => SortKey::Manual,
                     SortArg::Priority => SortKey::Priority,
@@ -781,6 +840,7 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 links: a.link,
                 fields,
                 reminders: a.remind,
+                blocked_by: a.blocked_by,
                 position: None,
             };
             let task = if a.raw {
@@ -815,6 +875,8 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 recurrence: none_or(a.repeat),
                 estimate_min: a.estimate.map(|e| (e > 0).then_some(e)),
                 add_links: a.link,
+                add_blocked_by: a.blocked_by,
+                remove_blocked_by: a.unblock,
                 fields: a
                     .field
                     .into_iter()
@@ -1123,6 +1185,25 @@ fn run(cli: Cli, json: bool) -> Result<()> {
             Ok(())
         }
 
+        Command::Dep(cmd) => {
+            let task = match cmd {
+                DepCmd::Add { task, blocker } => t.add_dependency(actor, &task, &blocker)?,
+                DepCmd::Remove { task, blocker } => t.remove_dependency(actor, &task, &blocker)?,
+            };
+            ctx.print(&task, |t| output::success(output::task_line(t, 0)))
+        }
+
+        Command::Plan(a) => {
+            let input = plan_input(&ctx, a)?;
+            let res = t.create_plan(actor, input)?;
+            ctx.print(&res, |r| {
+                output::success(format!("Planned {}", output::task_line(&r.goal, 0)));
+                for s in &r.steps {
+                    println!("{}", output::task_line(s, 1));
+                }
+            })
+        }
+
         Command::Instructions => {
             print!("{}", instructions::text(ctx.project.as_deref()));
             Ok(())
@@ -1133,6 +1214,65 @@ fn run(cli: Cli, json: bool) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Build a plan from `--file` JSON or from `goal` + `--step` arguments.
+fn plan_input(ctx: &Ctx, a: PlanArgs) -> Result<PlanInput> {
+    let mut input: PlanInput = if let Some(file) = &a.file {
+        let text = if file == "-" {
+            let mut buf = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
+            buf
+        } else {
+            std::fs::read_to_string(file)?
+        };
+        serde_json::from_str(&text)
+            .map_err(|e| Error::validation(format!("invalid plan JSON: {e}")))?
+    } else {
+        let mut steps = Vec::new();
+        for raw in &a.steps {
+            let (title, deps) = match raw.split_once("<-") {
+                Some((title, deps)) => {
+                    let mut idx = Vec::new();
+                    for d in deps.split([',', ' ']).filter(|d| !d.is_empty()) {
+                        let n: usize = d.parse().map_err(|_| {
+                            Error::validation(format!("bad step number '{d}' in '{raw}'"))
+                        })?;
+                        if n == 0 {
+                            return Err(Error::validation("step numbers are 1-based"));
+                        }
+                        idx.push(n - 1);
+                    }
+                    (title.trim().to_string(), idx)
+                }
+                None => (raw.trim().to_string(), Vec::new()),
+            };
+            steps.push(PlanStep {
+                title,
+                depends_on: deps,
+                ..Default::default()
+            });
+        }
+        PlanInput {
+            goal: a.goal.clone().unwrap_or_default(),
+            steps,
+            ..Default::default()
+        }
+    };
+    if let Some(g) = a.goal.filter(|g| !g.is_empty()) {
+        input.goal = g;
+    }
+    input.description = a.description.or(input.description);
+    input.due = a.due.or(input.due);
+    input.assignee = a.assign.or(input.assignee);
+    if let Some(p) = a.priority {
+        input.priority = Some(p.parse()?);
+    }
+    input.tags.extend(a.tag);
+    if input.project.is_none() {
+        input.project = ctx.project.clone();
+    }
+    Ok(input)
 }
 
 fn queue_filter(ctx: &Ctx, q: &QueueArgs) -> TaskFilter {

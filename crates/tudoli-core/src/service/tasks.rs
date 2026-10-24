@@ -15,6 +15,12 @@ use crate::models::{
 };
 use crate::{dates, quickadd, recurrence};
 
+/// SQL predicate: task `t` still has at least one unresolved blocker.
+const IS_BLOCKED_SQL: &str =
+    "EXISTS (SELECT 1 FROM task_deps d JOIN tasks b ON b.id = d.blocked_by_id
+         JOIN statuses bs ON bs.id = b.status_id
+         WHERE d.task_id = t.id AND bs.category IN ('todo', 'in_progress'))";
+
 pub(crate) const TASK_SELECT: &str = "
     SELECT t.*, p.key AS project_key, s.name AS status_name, s.category AS status_category,
       (SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id) AS subtasks_total,
@@ -24,7 +30,12 @@ pub(crate) const TASK_SELECT: &str = "
          SELECT g.name FROM task_tags tt JOIN tags g ON g.id = tt.tag_id
          WHERE tt.task_id = t.id ORDER BY g.name COLLATE NOCASE)) AS tag_list,
       (SELECT json_group_object(fd.name, json(fv.value)) FROM field_values fv
-         JOIN field_defs fd ON fd.id = fv.field_id WHERE fv.task_id = t.id) AS field_map
+         JOIN field_defs fd ON fd.id = fv.field_id WHERE fv.task_id = t.id) AS field_map,
+      (SELECT json_group_array(bp.key || '-' || b.number)
+         FROM task_deps d JOIN tasks b ON b.id = d.blocked_by_id
+         JOIN projects bp ON bp.id = b.project_id
+         JOIN statuses bs ON bs.id = b.status_id
+         WHERE d.task_id = t.id AND bs.category IN ('todo', 'in_progress')) AS blocker_list
     FROM tasks t
     JOIN projects p ON p.id = t.project_id
     JOIN statuses s ON s.id = t.status_id";
@@ -36,6 +47,10 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
     let tags: Option<String> = row.get("tag_list")?;
     let fields: Option<String> = row.get("field_map")?;
     let category: String = row.get("status_category")?;
+    let blocker_list: Option<String> = row.get("blocker_list")?;
+    let blocked_by: Vec<String> = blocker_list
+        .and_then(|l| serde_json::from_str(&l).ok())
+        .unwrap_or_default();
     Ok(Task {
         id: row.get("id")?,
         reference: format!("{key}-{number}"),
@@ -65,6 +80,8 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         fields: fields
             .and_then(|f| serde_json::from_str::<BTreeMap<String, Value>>(&f).ok())
             .unwrap_or_default(),
+        blocked: !blocked_by.is_empty(),
+        blocked_by,
         position: row.get("position")?,
         subtasks_total: row.get("subtasks_total")?,
         subtasks_done: row.get("subtasks_done")?,
@@ -151,7 +168,12 @@ impl Tudoli {
             .ok_or_else(|| Error::not_found(format!("task #{id}")))
     }
 
-    fn query_tasks(&self, where_sql: &str, args: Vec<SqlValue>, order: &str) -> Result<Vec<Task>> {
+    pub(crate) fn query_tasks(
+        &self,
+        where_sql: &str,
+        args: Vec<SqlValue>,
+        order: &str,
+    ) -> Result<Vec<Task>> {
         let sql = format!("{TASK_SELECT} WHERE {where_sql} ORDER BY {order}");
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(args), task_from_row)?;
@@ -296,6 +318,11 @@ impl Tudoli {
         if filter.top_level {
             push("t.parent_id IS NULL".into(), vec![]);
         }
+        match filter.blocked {
+            Some(true) => push(IS_BLOCKED_SQL.into(), vec![]),
+            Some(false) => push(format!("NOT {IS_BLOCKED_SQL}"), vec![]),
+            None => {}
+        }
         if let Some(d) = parse_date_opt(filter.completed_after.as_deref())? {
             push("t.completed_at >= ?".into(), vec![ts(d.at).into()]);
         }
@@ -336,6 +363,16 @@ impl Tudoli {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
+        let blockers = self.query_tasks(
+            "t.id IN (SELECT blocked_by_id FROM task_deps WHERE task_id = ?)",
+            vec![id.into()],
+            "t.position, t.id",
+        )?;
+        let blocking = self.query_tasks(
+            "t.id IN (SELECT task_id FROM task_deps WHERE blocked_by_id = ?)",
+            vec![id.into()],
+            "t.position, t.id",
+        )?;
         let reminders = self.reminders_for(id)?;
         let history = {
             let mut stmt = self.conn.prepare(
@@ -348,6 +385,8 @@ impl Tudoli {
             task,
             parent,
             subtasks,
+            blockers,
+            blocking,
             comments,
             reminders,
             history,
@@ -483,6 +522,10 @@ impl Tudoli {
             let id = self.conn.last_insert_rowid();
             self.set_tags(id, &input.tags)?;
             self.set_fields(id, project.id, &input.fields)?;
+            for blocker in &input.blocked_by {
+                let blocker_id = self.resolve_task(blocker)?;
+                self.insert_dep(id, blocker_id)?;
+            }
             for at in &reminders {
                 self.conn.execute(
                     "INSERT INTO reminders (task_id, remind_at) VALUES (?1, ?2)",
@@ -650,6 +693,17 @@ impl Tudoli {
                 .collect();
             self.set_tags(id, &tags)?;
         }
+        for blocker in &patch.add_blocked_by {
+            let blocker_id = self.resolve_task(blocker)?;
+            self.insert_dep(id, blocker_id)?;
+        }
+        for blocker in &patch.remove_blocked_by {
+            let blocker_id = self.resolve_task(blocker)?;
+            self.conn.execute(
+                "DELETE FROM task_deps WHERE task_id = ?1 AND blocked_by_id = ?2",
+                params![id, blocker_id],
+            )?;
+        }
         if patch.links.is_some() || !patch.add_links.is_empty() {
             let mut links = patch.links.clone().unwrap_or_else(|| before.links.clone());
             links.extend(patch.add_links.iter().cloned());
@@ -668,6 +722,9 @@ impl Tudoli {
                 self.set_status(id, &status)?;
                 if status.category == StatusCategory::Done && !before.category.is_closed() {
                     next = self.spawn_next_occurrence(actor, &self.task_by_id(id)?)?;
+                }
+                if status.category.is_closed() && !before.category.is_closed() {
+                    self.emit_unblocked(actor, id)?;
                 }
             }
         }
@@ -833,6 +890,7 @@ impl Tudoli {
                 params![ts(Utc::now()), actor.to_string(), id],
             )?;
             let next = self.spawn_next_occurrence(actor, &self.task_by_id(id)?)?;
+            self.emit_unblocked(actor, id)?;
             let task = self.task_by_id(id)?;
             self.emit(
                 actor,
@@ -1112,6 +1170,13 @@ impl Tudoli {
                 task.reference, task.status
             )));
         }
+        if task.blocked {
+            return Err(Error::Conflict(format!(
+                "{} is blocked by {} — finish those first",
+                task.reference,
+                task.blocked_by.join(", ")
+            )));
+        }
         if task.claimed_by.as_deref() == Some(me.as_str()) {
             return Ok(task);
         }
@@ -1188,6 +1253,7 @@ impl Tudoli {
         f.category = vec![StatusCategory::Todo];
         f.claimed_by = Some("none".into());
         f.assignee = None;
+        f.blocked = Some(false);
         f.sort = SortKey::Priority;
         let limit = f.limit.take();
         let me = actor.to_string();
@@ -1343,7 +1409,7 @@ impl Tudoli {
             .collect();
         let mut next_up: Vec<Task> = open
             .iter()
-            .filter(|t| t.category == StatusCategory::Todo)
+            .filter(|t| t.category == StatusCategory::Todo && !t.blocked)
             .cloned()
             .collect();
         next_up.sort_by_key(|t| {

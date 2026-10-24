@@ -5,7 +5,7 @@
   TypeScript, Tailwind v4, TanStack Query, zustand).
 - Every operation goes through `tudoli_core::api::dispatch` — add new features there (and to
   `METHODS`) so the app, CLI and MCP stay in sync. Mutations take an `Actor`, call `authorize`,
-  and `emit` an event inside one transaction (`in_tx`; never nest it).
+  and `emit` an event inside one transaction (`in_tx` uses savepoints, so it nests safely).
 - Schema changes: add `crates/tudoli-core/migrations/00N_*.sql` and append it to `MIGRATIONS` in
   `db.rs`. Keep TS types in `apps/desktop/src/api/types.ts` in sync with `models.rs`.
 - UI commands/shortcuts live in `apps/desktop/src/keys/actions.ts`; theme tokens in

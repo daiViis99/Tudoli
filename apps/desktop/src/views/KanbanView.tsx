@@ -15,7 +15,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import { useCreateTask, useToggleDone, useUpdateTask } from "../api/hooks";
 import type { Status, Task } from "../api/types";
-import { AgentBadge, DueBadge, PriorityIcon, StatusIcon, SubtaskProgress, TagChip, TaskCheck } from "../components/TaskBits";
+import { AgentBadge, BlockedBadge, DueBadge, PriorityIcon, StatusIcon, SubtaskProgress, TagChip, TaskCheck } from "../components/TaskBits";
 import { usePrefs } from "../store/prefs";
 import { useUi } from "../store/ui";
 import { cn, isClosed } from "../lib/format";
@@ -43,6 +43,7 @@ function Card({ task, status, overlay }: { task: Task; status?: Status; overlay?
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7">
         {showRefs && <span className="font-mono text-[10.5px] text-muted/80">{task.ref}</span>}
+        <BlockedBadge task={task} />
         <DueBadge task={task} />
         <SubtaskProgress task={task} />
         {task.tags.slice(0, 2).map((t) => (

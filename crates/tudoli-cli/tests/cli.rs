@@ -247,3 +247,69 @@ fn mcp_round_trip() {
     let list = env.ok(None, &["list"]);
     assert_eq!(list[0]["title"], "From MCP");
 }
+
+#[test]
+fn plans_and_dependencies() {
+    let env = Env::new();
+    env.ok(None, &["init", "--key", "PL"]);
+    let plan = env.ok(
+        None,
+        &[
+            "plan",
+            "Ship feature",
+            "-s",
+            "Design",
+            "-s",
+            "Build <- 1",
+            "-s",
+            "Test <- 2",
+            "--assign",
+            "agent",
+        ],
+    );
+    assert_eq!(plan["goal"]["ref"], "PL-1");
+    assert_eq!(plan["steps"][2]["blocked_by"][0], "PL-3");
+    assert_eq!(plan["steps"][0]["assignee"], "agent:*");
+
+    // only the first step is claimable
+    let first = env.ok(Some("claude"), &["next", "--claim"]);
+    assert_eq!(first["ref"], "PL-2");
+    let (code, err) = env.json(Some("claude"), &["claim", "PL-3"]);
+    assert_eq!(code, 5, "{err}");
+    env.ok(Some("claude"), &["done", "PL-2"]);
+    let second = env.ok(Some("claude"), &["next", "--claim"]);
+    assert_eq!(second["ref"], "PL-3");
+
+    // manual dependency management and cycle detection
+    env.ok(None, &["add", "Extra", "--blocked-by", "PL-4"]);
+    let (code, _) = env.json(None, &["dep", "add", "PL-4", "PL-5"]);
+    assert_eq!(code, 4, "cycle must be rejected");
+    let blocked = env.ok(None, &["list", "--blocked"]);
+    assert_eq!(blocked.as_array().unwrap().len(), 2);
+    let ready = env.ok(None, &["list", "--ready", "--flat"]);
+    assert!(ready
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["blocked"] == false));
+    env.ok(None, &["edit", "PL-5", "--unblock", "PL-4"]);
+
+    // JSON plan from stdin
+    let mut child = env
+        .cmd(None)
+        .args(["--json", "plan", "--file", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write!(
+        child.stdin.as_mut().unwrap(),
+        "{}",
+        json!({ "goal": "From JSON", "steps": [{ "title": "a" }, { "title": "b", "depends_on": [0] }] })
+    )
+    .unwrap();
+    drop(child.stdin.take());
+    let out = child.wait_with_output().unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["steps"][1]["blocked"], true);
+}

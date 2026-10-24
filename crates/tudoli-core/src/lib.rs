@@ -9,6 +9,7 @@ pub mod models;
 pub mod quickadd;
 pub mod recurrence;
 mod service;
+pub mod tools;
 
 pub use error::{Error, ErrorBody, Result};
 pub use models::*;
