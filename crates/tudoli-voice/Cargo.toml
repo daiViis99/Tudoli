@@ -1,0 +1,27 @@
+[package]
+name = "tudoli-voice"
+description = "Voice control for Tudoli: speech-to-text + tool-calling assistant over an OpenAI-compatible API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tudoli-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+base64 = "0.22"
+reqwest = { version = "0.12", features = ["blocking", "json", "multipart"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native"] }
+
+[dev-dependencies]
+tiny_http = "0.12"
+tempfile = "3"

@@ -334,3 +334,45 @@ export interface Run {
   started_at: string;
   ended_at: string | null;
 }
+
+export interface VoiceConfig {
+  enabled: boolean;
+  base_url: string;
+  transcribe_model: string;
+  chat_model: string;
+  language: string;
+  speak_replies: boolean;
+  ptt_key: string;
+  global_shortcut: string;
+}
+
+export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
+  enabled: false,
+  base_url: "https://api.openai.com/v1",
+  transcribe_model: "whisper-1",
+  chat_model: "gpt-4o-mini",
+  language: "",
+  speak_replies: true,
+  ptt_key: "ctrl+space",
+  global_shortcut: "CommandOrControl+Alt+V",
+};
+
+export interface VoiceAction {
+  tool: string;
+  summary: string;
+  ok: boolean;
+}
+
+export interface VoiceUiAction {
+  kind: "navigate" | "open_task" | "set_theme";
+  value: string;
+}
+
+export type VoiceOutcome =
+  | { status: "reply"; text: string; actions: VoiceAction[]; ui: VoiceUiAction[] }
+  | { status: "confirm"; pending: { tool: string; method: string; params: Record<string, unknown>; summary: string }; actions: VoiceAction[]; ui: VoiceUiAction[] };
+
+export interface VoiceCommandResult {
+  transcript: string;
+  outcome: VoiceOutcome | null;
+}

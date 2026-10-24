@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:web": "vite --mode web",
-    "bridge": "cargo run -q -p tudoli-cli -- serve",
+    "bridge": "cargo run -q -p tudoli-cli --features voice -- serve",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",

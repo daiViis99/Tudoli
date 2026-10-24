@@ -32,8 +32,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Rust tests (core + CLI)
-        continue-on-error: true
+      - name: Clippy (core, CLI, voice)
+        run: cargo clippy -p tudoli-core -p tudoli-cli -p tudoli-voice --all-targets -- -D warnings
+
+      - name: Rust tests (core + CLI + voice)
         run: cargo test
 
       - name: Install frontend dependencies

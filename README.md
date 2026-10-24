@@ -29,6 +29,10 @@ you decide what each agent is allowed to do.
 - **Agent dispatch:** press *Run* on a task (or `tudoli dispatch KEY-12 --with claude`) and Tudoli
   starts the agent in an isolated git worktree, streams its log, and cleans up if it fails or is
   cancelled. Commands are editable per agent (Settings → Agents → Dispatch).
+- **Voice control (optional):** hold a key, say “add a task fix the login bug for tomorrow, high
+  priority” or “open the calendar” or “run claude on WEB-5”. Bring your own OpenAI API key (kept in
+  the system keychain, never in the UI or database); switch it off any time. Deleting, cancelling
+  runs, starting agents and approving agents’ work ask for an on-screen confirmation first.
 - **Permissions & audit log:** per-agent capabilities (read, create, update, delete, schedule,
   claim, comment) and project scopes; every change lands in the activity log with its actor.
 - **Fully customizable:** 8 built-in themes plus a theme editor with JSON import/export, accent
@@ -41,6 +45,7 @@ you decide what each agent is allowed to do.
 ```
 crates/tudoli-core   Domain logic, SQLite storage, permissions, dates, recurrence, JSON API
 crates/tudoli-cli    `tudoli` binary: CLI, MCP server (stdio), dev HTTP bridge
+crates/tudoli-voice  Voice control: speech-to-text + tool-calling assistant, keychain-stored API key
 apps/desktop         Tauri v2 app: src-tauri (Rust shell) + src (React/TypeScript UI)
 docs/AGENTS.md       Guide for AI agents: CLI reference, MCP tools, conventions
 ```
@@ -74,7 +79,7 @@ The app's **Settings → CLI & MCP** can put the bundled `tudoli` binary on your
 
 ```sh
 cd apps/desktop
-pnpm bridge      # tudoli serve: HTTP bridge on 127.0.0.1:7878 (localhost origins only)
+pnpm bridge      # tudoli serve --features voice: HTTP bridge on 127.0.0.1:7878 (localhost origins only)
 pnpm dev:web     # Vite on http://localhost:1420 talking to the bridge
 ```
 

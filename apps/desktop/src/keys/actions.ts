@@ -6,6 +6,7 @@ import type { Priority, Task, ViewLayout } from "../api/types";
 import { queryClient } from "../lib/queryClient";
 import { usePrefs } from "../store/prefs";
 import { toast } from "../store/toast";
+import { useVoice } from "../store/voice";
 import { navKey, useUi, type Nav } from "../store/ui";
 
 export interface Action {
@@ -71,6 +72,16 @@ export const ACTIONS: Action[] = [
       usePrefs.getState().setAppearance({ mode: dark ? "light" : "dark" });
     },
   },
+  {
+    id: "voice.toggle",
+    title: "Voice control: start / stop listening",
+    section: "General",
+    keys: ["mod+shift+v"],
+    global: true,
+    enabled: () => useVoice.getState().config.enabled,
+    run: () => void useVoice.getState().toggle(),
+  },
+  { id: "plan.ai", title: "Plan a goal with AI…", section: "Task", keys: [], run: () => ui().setPlanOpen(true) },
   { id: "completed.toggle", title: "Show / hide completed", section: "View", keys: ["shift+h"], run: () => ui().toggleCompleted() },
 
   // Navigation

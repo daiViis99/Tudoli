@@ -22,7 +22,19 @@ fn allowed_origin(origin: &str) -> bool {
     )
 }
 
+#[cfg(feature = "voice")]
+fn voice_service() -> tudoli_voice::VoiceService {
+    use std::sync::Arc;
+    let store = match std::env::var("TUDOLI_OPENAI_API_KEY") {
+        Ok(k) if !k.trim().is_empty() => tudoli_voice::MemoryStore::with(k.trim()),
+        _ => tudoli_voice::MemoryStore::new(),
+    };
+    tudoli_voice::VoiceService::new(Arc::new(store))
+}
+
 pub fn run(t: Tudoli, port: u16) -> Result<()> {
+    #[cfg(feature = "voice")]
+    let voice = voice_service();
     let server = Server::http(("127.0.0.1", port))
         .map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
     eprintln!(
@@ -74,7 +86,15 @@ pub fn run(t: Tudoli, port: u16) -> Result<()> {
                     .unwrap_or_default()
                     .to_string();
                 let params = v.get("params").cloned().unwrap_or(Value::Null);
-                match api::dispatch(&t, &Actor::User, &method, params) {
+                #[cfg(feature = "voice")]
+                let outcome = if tudoli_voice::handles(&method) {
+                    voice.call_with(&t, &method, params)
+                } else {
+                    api::dispatch(&t, &Actor::User, &method, params)
+                };
+                #[cfg(not(feature = "voice"))]
+                let outcome = api::dispatch(&t, &Actor::User, &method, params);
+                match outcome {
                     Ok(result) => (200, json!({ "ok": result })),
                     Err(e) => (200, json!({ "error": e.to_json() })),
                 }

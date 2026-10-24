@@ -18,7 +18,7 @@ export type Nav =
 
 export type GroupBy = "none" | "status" | "priority" | "project" | "due";
 
-export type SettingsTab = "appearance" | "keybindings" | "workflow" | "projects" | "agents" | "integrations" | "data";
+export type SettingsTab = "appearance" | "voice" | "keybindings" | "workflow" | "projects" | "agents" | "integrations" | "data";
 
 export function navKey(nav: Nav): string {
   switch (nav.kind) {
@@ -41,6 +41,8 @@ interface UiState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  planOpen: boolean;
+  setPlanOpen: (open: boolean) => void;
   quickAddFocus: number;
   searchFocus: number;
   titleFocus: number;
@@ -91,6 +93,8 @@ export const useUi = create<UiState>()(
       paletteOpen: false,
       settingsOpen: false,
       settingsTab: "appearance",
+      planOpen: false,
+      setPlanOpen: (planOpen) => set({ planOpen }),
       quickAddFocus: 0,
       searchFocus: 0,
       titleFocus: 0,

@@ -36,6 +36,7 @@ import { KanbanView } from "./KanbanView";
 import { CalendarView } from "./CalendarView";
 import { ActivityView, AgentQueueView, UpcomingView } from "./AgentViews";
 import { ReviewInboxView } from "./ReviewInbox";
+import { VoiceButton } from "../components/VoicePanel";
 import { RunsView } from "./RunsView";
 
 interface Spec {
@@ -199,6 +200,7 @@ export function MainView() {
           {spec.subtitle && <span className="hidden truncate text-[12px] text-muted/80 lg:inline">{spec.subtitle}</span>}
         </div>
         <div className="no-drag ml-auto flex items-center gap-1">
+          <VoiceButton />
           {!spec.special && (
             <label className="relative mr-1 flex items-center">
               <Search size={14} className="pointer-events-none absolute left-2 text-muted" />

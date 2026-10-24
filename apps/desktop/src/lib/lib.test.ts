@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeRecurrence, isOverdue, agentName, actorLabel } from "./format";
-import { chordFromEvent, comboLabel, findConflicts, normalizeCombo } from "../keys/keymap";
+import { canonicalChord, chordFromEvent, comboLabel, findConflicts, normalizeCombo } from "../keys/keymap";
 import { BUILTIN_THEMES, DEFAULT_APPEARANCE, activeTheme, parseTheme } from "../theme/themes";
 import { groupTasks } from "../views/ListView";
 import type { Task } from "../api/types";
@@ -112,5 +112,13 @@ describe("grouping", () => {
     );
     expect(groups.map((g) => g.label)).toEqual(["Urgent", "Low"]);
     expect(groups[1].tasks).toHaveLength(2);
+  });
+});
+
+describe("canonicalChord", () => {
+  it("maps the primary modifier to mod and keeps order stable", () => {
+    expect(canonicalChord("Shift+Ctrl+Space")).toBe("mod+shift+space");
+    expect(canonicalChord("alt+v")).toBe("alt+v");
+    expect(canonicalChord("ctrl+space")).toBe(chordFromEvent(new KeyboardEvent("keydown", { key: " ", ctrlKey: true })));
   });
 });

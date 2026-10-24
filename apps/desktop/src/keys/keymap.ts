@@ -39,6 +39,15 @@ export function normalizeChord(chord: string): string {
   return [...order, key].join("+");
 }
 
+/** Like normalizeChord, but the platform's primary modifier (Ctrl, or ⌘ on macOS) always becomes `mod`. */
+export function canonicalChord(chord: string): string {
+  const parts = normalizeChord(chord).split("+");
+  const primary = isMac ? "meta" : "ctrl";
+  const mapped = parts.map((p, i) => (i < parts.length - 1 && p === primary ? "mod" : p));
+  const mods = ["mod", "ctrl", "meta", "alt", "shift"].filter((m) => mapped.slice(0, -1).includes(m));
+  return [...new Set(mods), mapped[mapped.length - 1]].join("+");
+}
+
 export function normalizeCombo(combo: string): string {
   return combo.trim().split(/\s+/).map(normalizeChord).join(" ");
 }

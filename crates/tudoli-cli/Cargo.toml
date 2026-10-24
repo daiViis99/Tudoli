@@ -11,12 +11,17 @@ path = "src/main.rs"
 
 [dependencies]
 tudoli-core.workspace = true
+tudoli-voice = { path = "../tudoli-voice", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 tiny_http = "0.12"
 owo-colors = { version = "4", features = ["supports-colors"] }
+
+[features]
+# Voice support in the browser dev bridge (`pnpm bridge`): the key lives in memory / $TUDOLI_OPENAI_API_KEY.
+voice = ["dep:tudoli-voice"]
 
 [dev-dependencies]
 assert_cmd = "2"

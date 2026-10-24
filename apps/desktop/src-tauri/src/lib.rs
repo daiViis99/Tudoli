@@ -3,24 +3,87 @@
 //! database for changes made by agents (to refresh the UI live) and deliver reminders.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tudoli_core::{api, db, Actor, ErrorBody, Tudoli};
+use tudoli_voice::{KeyringStore, VoiceConfig, VoiceService};
 
 struct AppState {
     tudoli: Mutex<Tudoli>,
     db_path: PathBuf,
+    voice: VoiceService,
+    /// The registered push-to-talk shortcut (None while voice is off).
+    voice_shortcut: Mutex<Option<Shortcut>>,
 }
 
+/// Every UI request. Runs on a worker thread: voice calls wait for the network.
 #[tauri::command]
-fn call(state: State<'_, AppState>, method: String, params: Value) -> Result<Value, ErrorBody> {
-    let t = state.tudoli.lock().expect("db lock poisoned");
-    api::dispatch(&t, &Actor::User, &method, params).map_err(|e| e.to_json())
+async fn call(app: AppHandle, method: String, params: Value) -> Result<Value, ErrorBody> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let run = |m: &str, p: Value| {
+            let t = state.tudoli.lock().expect("db lock poisoned");
+            api::dispatch(&t, &Actor::User, m, p)
+        };
+        if tudoli_voice::handles(&method) {
+            let cfg = {
+                let t = state.tudoli.lock().expect("db lock poisoned");
+                VoiceConfig::load(&t)
+            }
+            .map_err(|e| e.to_json())?;
+            let mut exec = |m: &str, p: Value| run(m, p);
+            state.voice.call(&method, params, &cfg, &mut exec)
+        } else {
+            run(&method, params)
+        }
+        .map_err(|e| e.to_json())
+    })
+    .await
+    .map_err(|e| ErrorBody {
+        code: "internal",
+        message: e.to_string(),
+    })?
+}
+
+/// (Un)register the global push-to-talk shortcut according to the voice settings.
+#[tauri::command]
+fn voice_apply(app: AppHandle, state: State<'_, AppState>) -> Result<Value, ErrorBody> {
+    let cfg = {
+        let t = state.tudoli.lock().expect("db lock poisoned");
+        VoiceConfig::load(&t).map_err(|e| e.to_json())?
+    };
+    apply_voice_shortcut(&app, &cfg).map_err(|message| ErrorBody {
+        code: "invalid_input",
+        message,
+    })?;
+    Ok(json!({ "enabled": cfg.enabled }))
+}
+
+fn apply_voice_shortcut(app: &AppHandle, cfg: &VoiceConfig) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let gs = app.global_shortcut();
+    let mut current = state.voice_shortcut.lock().expect("poisoned");
+    if let Some(old) = current.take() {
+        let _ = gs.unregister(old);
+    }
+    if !cfg.enabled || cfg.global_shortcut.trim().is_empty() {
+        return Ok(());
+    }
+    let sc: Shortcut = cfg.global_shortcut.parse().map_err(|e| {
+        format!(
+            "invalid push-to-talk shortcut '{}': {e}",
+            cfg.global_shortcut
+        )
+    })?;
+    gs.register(sc)
+        .map_err(|e| format!("could not register '{}': {e}", cfg.global_shortcut))?;
+    *current = Some(sc);
+    Ok(())
 }
 
 /// Location of the bundled `tudoli` CLI (shipped as a sidecar next to the app binary).
@@ -156,7 +219,24 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
+                    let is_voice = app
+                        .state::<AppState>()
+                        .voice_shortcut
+                        .lock()
+                        .map(|s| s.as_ref() == Some(shortcut))
+                        .unwrap_or(false);
+                    if is_voice {
+                        let pressed = event.state == ShortcutState::Pressed;
+                        if pressed {
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.show();
+                                let _ = w.unminimize();
+                            }
+                        }
+                        let _ = app.emit("voice-ptt", json!({ "pressed": pressed }));
+                        return;
+                    }
                     if event.state == ShortcutState::Pressed {
                         if let Some(w) = app.get_webview_window("main") {
                             let _ = w.show();
@@ -171,16 +251,31 @@ pub fn run() {
         .manage(AppState {
             tudoli: Mutex::new(tudoli),
             db_path: db_path.clone(),
+            voice: VoiceService::new(Arc::new(KeyringStore::new())),
+            voice_shortcut: Mutex::new(None),
         })
         .setup(move |app| {
             if let Err(e) = app.global_shortcut().register(shortcut.as_str()) {
                 eprintln!("could not register global shortcut {shortcut}: {e}");
             }
+            let voice_cfg = {
+                let state = app.state::<AppState>();
+                let t = state.tudoli.lock().expect("db lock poisoned");
+                VoiceConfig::load(&t).unwrap_or_default()
+            };
+            if let Err(e) = apply_voice_shortcut(app.handle(), &voice_cfg) {
+                eprintln!("voice shortcut disabled: {e}");
+            }
             spawn_change_watcher(app.handle().clone(), db_path.clone());
             spawn_reminder_loop(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, cli_status, install_cli])
+        .invoke_handler(tauri::generate_handler![
+            call,
+            cli_status,
+            install_cli,
+            voice_apply
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Tudoli");
 }

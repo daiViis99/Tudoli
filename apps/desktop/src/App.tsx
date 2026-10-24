@@ -14,6 +14,12 @@ import { toast } from "./store/toast";
 import { useUi } from "./store/ui";
 import { applyAppearance } from "./theme/themes";
 import { MainView } from "./views/MainView";
+import { VoicePanel } from "./components/VoicePanel";
+import { PlanDialog } from "./components/PlanDialog";
+import { useVoice } from "./store/voice";
+import { useVoicePtt } from "./voice/useVoicePtt";
+import { useSettings } from "./api/hooks";
+import { native } from "./api/client";
 
 export default function App() {
   const appearance = usePrefs((s) => s.appearance);
@@ -21,10 +27,21 @@ export default function App() {
   const load = usePrefs((s) => s.load);
   const collapsed = useUi((s) => s.sidebarCollapsed);
   useKeybindings();
+  useVoicePtt();
+  const { data: settings } = useSettings();
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Voice settings live in the database; the key status in the keychain.
+  useEffect(() => {
+    if (settings) useVoice.getState().loadConfig(settings);
+  }, [settings]);
+  useEffect(() => {
+    void useVoice.getState().refreshKey();
+    void native("voice_apply").catch(() => {});
+  }, []);
 
   // Apply theme now and whenever the OS switches light/dark.
   useEffect(() => {
@@ -56,6 +73,8 @@ export default function App() {
       </main>
       <CommandPalette />
       <SettingsDialog />
+      <PlanDialog />
+      <VoicePanel />
       <Toaster />
     </div>
   );

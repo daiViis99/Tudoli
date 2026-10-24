@@ -207,13 +207,14 @@ fn cancelling_stops_the_whole_process_tree() {
         "cancel wins over the exit code"
     );
     wait_for(|| !runner::pid_alive(pid));
-    assert!(e
-        .t
-        .get_task(&Actor::User, &t.reference)
-        .unwrap()
-        .task
-        .claimed_by
-        .is_none());
+    // the claim is released right after the run row is finalized
+    wait_for(|| {
+        e.t.get_task(&Actor::User, &t.reference)
+            .unwrap()
+            .task
+            .claimed_by
+            .is_none()
+    });
     assert!(matches!(
         e.t.cancel_run(&Actor::User, run.id, false),
         Err(Error::Conflict(_))

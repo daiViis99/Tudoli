@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Bot, Database, Keyboard, Palette, Plug, FolderGit2, Workflow, X } from "lucide-react";
+import { Bot, Database, Mic, Keyboard, Palette, Plug, FolderGit2, Workflow, X } from "lucide-react";
 import { useUi, type SettingsTab } from "../store/ui";
 import { cn } from "../lib/format";
 import { IconButton } from "../components/ui";
@@ -7,9 +7,11 @@ import { AppearanceTab } from "./AppearanceTab";
 import { KeybindingsTab } from "./KeybindingsTab";
 import { AgentsTab, ProjectsTab, WorkflowTab } from "./DataTabs";
 import { DataTab, IntegrationsTab } from "./IntegrationsTab";
+import { VoiceTab } from "./VoiceTab";
 
 const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
+  { id: "voice", label: "Voice", icon: <Mic size={15} /> },
   { id: "keybindings", label: "Shortcuts", icon: <Keyboard size={15} /> },
   { id: "workflow", label: "Workflow & fields", icon: <Workflow size={15} /> },
   { id: "projects", label: "Projects", icon: <FolderGit2 size={15} /> },
@@ -65,6 +67,7 @@ export function SettingsDialog() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             {tab === "appearance" && <AppearanceTab />}
+            {tab === "voice" && <VoiceTab />}
             {tab === "keybindings" && <KeybindingsTab />}
             {tab === "workflow" && <WorkflowTab />}
             {tab === "projects" && <ProjectsTab />}
