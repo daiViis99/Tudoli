@@ -138,6 +138,11 @@ enum Command {
     /// Manage custom fields
     #[command(subcommand)]
     Field(FieldCmd),
+    /// Run an agent on a task in an isolated git worktree (streams its output)
+    Dispatch(DispatchArgs),
+    /// Agent runs started with `dispatch` (or from the app)
+    #[command(subcommand)]
+    Runs(RunsCmd),
     /// Review inbox: what agents proposed or finished (user only for approve/reject)
     #[command(subcommand)]
     Review(ReviewCmd),
@@ -291,6 +296,55 @@ enum AgentCmd {
     /// Forget an agent
     #[command(visible_alias = "rm")]
     Remove { name: String },
+}
+
+#[derive(Args)]
+struct DispatchArgs {
+    /// Task to work on
+    task: String,
+    /// Agent to run (identity, permissions and default command come from it)
+    #[arg(long = "with", default_value = "claude")]
+    with: String,
+    /// Work directly in the repository instead of an isolated worktree
+    #[arg(long)]
+    no_worktree: bool,
+    /// Command template instead of the configured one, e.g. "claude -p" or "myagent {prompt_file}"
+    #[arg(long)]
+    command: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum RunsCmd {
+    /// List runs (newest first, running ones on top)
+    #[command(visible_alias = "ls")]
+    List {
+        /// Only runs for this task
+        #[arg(long)]
+        task: Option<String>,
+        #[arg(long, short = 'n', default_value_t = 20)]
+        limit: i64,
+    },
+    /// Show one run
+    Show { id: i64 },
+    /// Print the end of a run's log
+    Log {
+        id: i64,
+        #[arg(long, short = 'n', default_value_t = 100)]
+        lines: usize,
+    },
+    /// Stop a running agent and its child processes
+    Cancel {
+        id: i64,
+        /// Kill immediately (SIGKILL) instead of asking nicely
+        #[arg(long)]
+        force: bool,
+    },
+    /// Check that an agent's command can be started
+    Test {
+        agent: String,
+        #[arg(long)]
+        command: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1287,6 +1341,82 @@ fn run(cli: Cli, json: bool) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&out)?);
             Ok(())
         }
+
+        Command::Dispatch(a) => {
+            let db_path = t
+                .path()
+                .map(std::path::Path::to_path_buf)
+                .ok_or_else(|| Error::validation("dispatch needs a database file"))?;
+            let run = t.prepare_run(
+                actor,
+                DispatchRequest {
+                    task: a.task,
+                    agent: a.with,
+                    worktree: Some(!a.no_worktree),
+                    command: a.command,
+                },
+            )?;
+            if !ctx.json {
+                println!(
+                    "▶ run #{}: {} on {} in {}",
+                    run.id, run.agent, run.task_ref, run.cwd
+                );
+            }
+            let json = ctx.json;
+            let finished = execute_run(&db_path, run.id, &mut |line| {
+                if !json {
+                    println!("│ {line}");
+                }
+            })?;
+            ctx.print(&finished, output::run_summary)?;
+            if finished.status != RunStatus::Succeeded {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+
+        Command::Runs(cmd) => match cmd {
+            RunsCmd::List { task, limit } => {
+                let runs = t.list_runs(
+                    actor,
+                    &RunFilter {
+                        task,
+                        limit: Some(limit),
+                        ..Default::default()
+                    },
+                )?;
+                ctx.print(&runs, |l| output::runs(l))
+            }
+            RunsCmd::Show { id } => {
+                t.list_runs(actor, &RunFilter::default())?;
+                let run = t.get_run(id)?;
+                ctx.print(&run, output::run_summary)
+            }
+            RunsCmd::Log { id, lines } => {
+                let log = t.run_log(actor, id, lines)?;
+                if ctx.json {
+                    println!("{}", json!({ "id": id, "log": log }));
+                } else {
+                    println!("{log}");
+                }
+                Ok(())
+            }
+            RunsCmd::Cancel { id, force } => {
+                let run = t.cancel_run(actor, id, force)?;
+                ctx.print(&run, |r| {
+                    output::success(format!(
+                        "Cancelled run #{} ({} on {})",
+                        r.id, r.agent, r.task_ref
+                    ))
+                })
+            }
+            RunsCmd::Test { agent, command } => {
+                let detail = t.test_agent_command(actor, &agent, command.as_deref())?;
+                ctx.print(&json!({ "ok": true, "detail": detail }), |_| {
+                    output::success(&detail)
+                })
+            }
+        },
 
         Command::Review(cmd) => match cmd {
             ReviewCmd::List { all, actor: who } => {

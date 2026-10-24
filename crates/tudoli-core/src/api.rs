@@ -83,6 +83,13 @@ pub const METHODS: &[&str] = &[
     "add_dependency",
     "remove_dependency",
     "create_plan",
+    "dispatch_task",
+    "list_runs",
+    "get_run",
+    "get_run_log",
+    "cancel_run",
+    "dispatch_defaults",
+    "test_agent_command",
     "claim_task",
     "release_task",
     "claim_next",
@@ -105,6 +112,7 @@ pub const METHODS: &[&str] = &[
     "list_agents",
     "list_proposals",
     "decide_proposal",
+    "cancel_run",
     "set_agent_policy",
     "remove_agent",
     "get_default_agent_policy",
@@ -135,6 +143,11 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "last_seq",
     "list_agents",
     "list_proposals",
+    "list_runs",
+    "get_run",
+    "get_run_log",
+    "dispatch_defaults",
+    "test_agent_command",
     "get_default_agent_policy",
     "parse_quick_add",
     "parse_date",
@@ -377,6 +390,34 @@ pub(crate) fn dispatch_ungated(
         }
         "list_events" => to_json(t.list_events(actor, &whole(&p)?)?),
         "last_seq" => Ok(json!(t.last_seq()?)),
+
+        // agent dispatch (user only; enforced in the service)
+        "dispatch_task" => to_json(t.start_run(actor, whole(&p)?)?),
+        "list_runs" => to_json(t.list_runs(actor, &whole(&p)?)?),
+        "get_run" => {
+            if let Actor::Agent(name) = actor {
+                return Err(Error::PermissionDenied {
+                    agent: name.clone(),
+                    action: "read runs".into(),
+                });
+            }
+            to_json(t.get_run(req(&p, "id")?)?)
+        }
+        "get_run_log" => {
+            to_json(t.run_log(actor, req(&p, "id")?, opt(&p, "tail")?.unwrap_or(200))?)
+        }
+        "cancel_run" => {
+            to_json(t.cancel_run(actor, req(&p, "id")?, opt(&p, "force")?.unwrap_or(false))?)
+        }
+        "dispatch_defaults" => to_json(t.dispatch_defaults()),
+        "test_agent_command" => Ok(json!({
+            "ok": true,
+            "detail": t.test_agent_command(
+                actor,
+                &opt::<String>(&p, "agent")?.unwrap_or_default(),
+                opt::<String>(&p, "command")?.as_deref(),
+            )?
+        })),
 
         // review inbox
         "list_proposals" => to_json(t.list_proposals(actor, &whole(&p)?)?),

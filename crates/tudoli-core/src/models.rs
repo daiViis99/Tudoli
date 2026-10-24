@@ -1004,3 +1004,82 @@ pub struct PlanResult {
     pub goal: Task,
     pub steps: Vec<Task>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunStatus {
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+    /// The process vanished without reporting (app closed, machine restarted).
+    Interrupted,
+}
+
+impl RunStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunStatus::Running => "running",
+            RunStatus::Succeeded => "succeeded",
+            RunStatus::Failed => "failed",
+            RunStatus::Cancelled => "cancelled",
+            RunStatus::Interrupted => "interrupted",
+        }
+    }
+}
+
+impl FromStr for RunStatus {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s {
+            "running" => RunStatus::Running,
+            "succeeded" => RunStatus::Succeeded,
+            "failed" => RunStatus::Failed,
+            "cancelled" => RunStatus::Cancelled,
+            "interrupted" => RunStatus::Interrupted,
+            other => return Err(Error::validation(format!("unknown run status '{other}'"))),
+        })
+    }
+}
+
+/// An agent process Tudoli started for a task.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Run {
+    pub id: i64,
+    pub task_ref: String,
+    pub task_title: String,
+    pub agent: String,
+    pub command: String,
+    pub cwd: String,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+    pub pid: Option<i64>,
+    pub status: RunStatus,
+    pub exit_code: Option<i64>,
+    pub error: Option<String>,
+    pub log_path: String,
+    pub started_at: DateTime<Utc>,
+    pub ended_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunFilter {
+    pub status: Option<RunStatus>,
+    /// Only runs for this task reference.
+    pub task: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// Start an agent on a task.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DispatchRequest {
+    pub task: String,
+    /// Agent name (identity, permissions and default command come from it).
+    pub agent: String,
+    /// Run in an isolated `git worktree` on branch `tudoli/<REF>` (default true).
+    pub worktree: Option<bool>,
+    /// Override the command template (`claude -p`, placeholders `{prompt}`, `{prompt_file}`, `{ref}`, `{cwd}`).
+    pub command: Option<String>,
+}

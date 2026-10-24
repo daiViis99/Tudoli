@@ -11,6 +11,7 @@ export type Nav =
   | { kind: "calendar" }
   | { kind: "activity" }
   | { kind: "review" }
+  | { kind: "runs" }
   | { kind: "project"; key: string }
   | { kind: "tag"; name: string }
   | { kind: "view"; id: number };

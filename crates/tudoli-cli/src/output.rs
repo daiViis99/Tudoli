@@ -4,7 +4,7 @@ use chrono::{DateTime, Datelike, Local, Utc};
 use owo_colors::{OwoColorize, Stream, Style};
 use tudoli_core::{
     AgendaDay, Agent, Event, Priority, Project, ProjectContext, Proposal, ProposalKind,
-    ProposalStatus, StatusCategory, Task, TaskDetail,
+    ProposalStatus, Run, RunStatus, StatusCategory, Task, TaskDetail,
 };
 
 fn paint(text: impl std::fmt::Display, style: Style) -> String {
@@ -363,6 +363,55 @@ pub fn proposals(list: &[Proposal]) {
         if let Some(note) = &p.note {
             println!("      {} {note}", dim("note:"));
         }
+    }
+}
+
+fn run_mark(s: RunStatus) -> String {
+    match s {
+        RunStatus::Running => paint("▶", Style::new().blue()),
+        RunStatus::Succeeded => paint("✓", Style::new().green()),
+        RunStatus::Failed => paint("✗", Style::new().red()),
+        RunStatus::Cancelled => dim("■"),
+        RunStatus::Interrupted => paint("!", Style::new().yellow()),
+    }
+}
+
+pub fn runs(list: &[Run]) {
+    if list.is_empty() {
+        println!("{}", dim("No runs yet."));
+    }
+    for r in list {
+        println!(
+            "{} {} {:<9} {:<10} {}  {}",
+            run_mark(r.status),
+            paint(format!("#{:<4}", r.id), Style::new().cyan()),
+            r.task_ref,
+            paint(&r.agent, Style::new().blue()),
+            r.status.as_str(),
+            dim(when(r.started_at, false))
+        );
+    }
+}
+
+pub fn run_summary(r: &Run) {
+    println!(
+        "{} run #{} — {} on {} {}",
+        run_mark(r.status),
+        r.id,
+        r.agent,
+        r.task_ref,
+        r.status.as_str()
+    );
+    if let Some(code) = r.exit_code {
+        println!("  exit code: {code}");
+    }
+    if let Some(b) = &r.branch {
+        println!("  branch: {b}");
+    }
+    println!("  cwd: {}", r.cwd);
+    println!("  log: {}", r.log_path);
+    if let Some(e) = &r.error {
+        println!("  error: {e}");
     }
 }
 

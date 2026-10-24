@@ -379,3 +379,80 @@ fn review_inbox_workflow() {
     let agents = env.ok(None, &["agent", "list"]);
     assert_eq!(agents[0]["policy"]["autonomy"], "suggest");
 }
+
+#[cfg(unix)]
+#[test]
+fn dispatch_runs_an_agent_in_a_worktree() {
+    let env = Env::new();
+    // a real git repository (Env::new only creates an empty .git folder)
+    let repo = env.dir.path().join("realrepo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["-c", "user.name=T", "-c", "user.email=t@e.com"])
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    std::fs::write(repo.join("a.txt"), "x").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "init"]);
+    let script = env.dir.path().join("agent.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\necho \"hello from $TUDOLI_AGENT\"\ntudoli comment \"$1\" \"made the change\" && tudoli done \"$1\"\n",
+    )
+    .unwrap();
+
+    let run_in_repo = |args: &[&str]| {
+        let out = env
+            .cmd(None)
+            .current_dir(&repo)
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+        )
+    };
+    let (code, _) = run_in_repo(&["init", "--key", "DX"]);
+    assert_eq!(code, 0);
+    let (code, _) = run_in_repo(&["add", "Implement the thing"]);
+    assert_eq!(code, 0);
+
+    let cmd = format!("sh {} {{ref}}", script.display());
+    let (code, out) = run_in_repo(&["dispatch", "DX-1", "--with", "worker", "--command", &cmd]);
+    assert_eq!(code, 0, "{out}");
+    let run: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(run["status"], "succeeded");
+    assert_eq!(run["branch"], "tudoli/DX-1");
+    assert!(std::path::Path::new(run["worktree"].as_str().unwrap())
+        .join("a.txt")
+        .exists());
+
+    // the agent used the CLI from its worktree: comment + done (review mode → Review)
+    let (_, out) = run_in_repo(&["show", "DX-1"]);
+    let task: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(task["status"], "Review");
+    assert_eq!(task["comments"][0]["author"], "agent:worker");
+    assert_eq!(task["claimed_by"], "agent:worker");
+    let (_, out) = run_in_repo(&["runs", "log", &run["id"].to_string()]);
+    assert!(out.contains("hello from worker"), "{out}");
+    let (_, out) = run_in_repo(&["review", "list"]);
+    assert!(out.contains("review requested"), "{out}");
+
+    // agents cannot dispatch other agents
+    let out = env
+        .cmd(Some("worker"))
+        .current_dir(&repo)
+        .args(["--json", "dispatch", "DX-1"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+}

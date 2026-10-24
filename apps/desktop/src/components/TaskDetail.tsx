@@ -13,6 +13,7 @@ import {
   Lock,
   Link2,
   MoreHorizontal,
+  Play,
   Plus,
   Repeat,
   Timer,
@@ -124,6 +125,7 @@ function DetailBody({ task }: { task: Detail }) {
           </>
         )}
         <div className="ml-auto flex items-center gap-0.5">
+          {task.category !== "done" && task.category !== "cancelled" && <RunWithAgent task={task} />}
           <IconButton label="More" onClick={(e) => more.toggle(e.currentTarget)}>
             <MoreHorizontal size={16} />
           </IconButton>
@@ -697,5 +699,61 @@ function Dependencies({ task }: { task: Detail }) {
         </div>
       </Section>
     </div>
+  );
+}
+
+function RunWithAgent({ task }: { task: Detail }) {
+  const pop = usePopover();
+  const { data: agents = [] } = useAgents();
+  const setNav = useUi((s) => s.setNav);
+  const [agent, setAgent] = useState("claude");
+  const [worktree, setWorktree] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const names = [...new Set(["claude", "codex", ...agents.map((a) => a.name)])];
+  const go = async () => {
+    setBusy(true);
+    try {
+      await call("dispatch_task", { task: task.ref, agent, worktree });
+      pop.close();
+      toast(`${agent} started on ${task.ref}`, "success");
+      setNav({ kind: "runs" });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+      await invalidateAll(queryClient);
+    }
+  };
+  return (
+    <>
+      <Button size="sm" variant="outline" icon={<Play size={12} />} onClick={(e) => pop.toggle(e.currentTarget)} title="Run an agent on this task">
+        Run
+      </Button>
+      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} align="end" width={270}>
+        <div className="space-y-3 p-2.5">
+          <div>
+            <div className="mb-1 text-[12px] text-muted">Agent</div>
+            <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent" className="h-8 w-full rounded-ui-sm border border-border bg-surface px-2 text-[13px] outline-none">
+              {names.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex items-start gap-2 text-[12.5px]">
+            <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
+            <span>
+              Isolated git worktree
+              <span className="block text-[11.5px] text-muted">Branch tudoli/{task.ref}, your checkout stays untouched</span>
+            </span>
+          </label>
+          <Button variant="primary" className="w-full" disabled={busy} onClick={go} icon={<Play size={13} />}>
+            {busy ? "Starting…" : `Run ${agent}`}
+          </Button>
+          <p className="text-[11.5px] text-muted">The agent gets this task as its prompt, claims it and reports through comments. Configure commands in Settings → Agents.</p>
+        </div>
+      </Popover>
+    </>
   );
 }

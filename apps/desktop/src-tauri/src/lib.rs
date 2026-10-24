@@ -146,6 +146,8 @@ fn global_shortcut(t: &Tudoli) -> String {
 pub fn run() {
     let db_path = db::default_db_path();
     let tudoli = Tudoli::open(&db_path).expect("failed to open the Tudoli database");
+    // Agent runs that were left "running" by a previous session are marked interrupted.
+    let _ = tudoli.reconcile_runs();
     let shortcut = global_shortcut(&tudoli);
 
     tauri::Builder::default()

@@ -8,9 +8,10 @@ pub mod error;
 pub mod models;
 pub mod quickadd;
 pub mod recurrence;
+pub mod runner;
 mod service;
 pub mod tools;
 
 pub use error::{Error, ErrorBody, Result};
 pub use models::*;
-pub use service::{canonical_path, Tudoli};
+pub use service::{canonical_path, execute_run, tool_dirs, Tudoli};

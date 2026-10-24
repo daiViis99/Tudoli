@@ -164,6 +164,17 @@ tudoli review list|approve|reject ID... [-m NOTE]     # user
 tudoli agent autonomy claude review                   # user
 ```
 
+## Being dispatched
+
+The user can start you on a task from the app (**Run**) or with `tudoli dispatch KEY-12 --with <you>`.
+Then: the task is already claimed for you; you run inside the project's repository, by default in an
+isolated git worktree on branch `tudoli/KEY-12`; `TUDOLI_AGENT`, `TUDOLI_DB`, `TUDOLI_PROJECT` and
+`TUDOLI_RUN_ID` are set and `tudoli` is on your `PATH`. Your prompt is the task (description,
+subtasks, dependencies, earlier comments). Commit on the branch, `tudoli comment` your progress,
+and finish with `tudoli done` (which may only request a review, see above). If the process exits
+non-zero or is cancelled, Tudoli posts a note on the task and releases your claim.
+Agents cannot dispatch other agents. User-side: `tudoli runs [ls|show|log|cancel|test]`.
+
 ## Permissions
 
 Capabilities: `read`, `create`, `update`, `delete`, `schedule`, `claim`, `comment`, optionally

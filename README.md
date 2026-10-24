@@ -26,6 +26,9 @@ you decide what each agent is allowed to do.
   and `tudoli plan` / MCP `create_plan` turns a goal into a dependent subtask graph atomically.
 - **Review inbox & autonomy:** per agent *suggest* (changes wait for approval), *review* (finished
   work waits for approval) or *autonomous*; approve/reject with a note the agent can read.
+- **Agent dispatch:** press *Run* on a task (or `tudoli dispatch KEY-12 --with claude`) and Tudoli
+  starts the agent in an isolated git worktree, streams its log, and cleans up if it fails or is
+  cancelled. Commands are editable per agent (Settings → Agents → Dispatch).
 - **Permissions & audit log:** per-agent capabilities (read, create, update, delete, schedule,
   claim, comment) and project scopes; every change lands in the activity log with its actor.
 - **Fully customizable:** 8 built-in themes plus a theme editor with JSON import/export, accent

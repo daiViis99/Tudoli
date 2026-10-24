@@ -314,3 +314,23 @@ export interface Proposal {
   decided_at: string | null;
   decided_by: string | null;
 }
+
+export type RunStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+
+export interface Run {
+  id: number;
+  task_ref: string;
+  task_title: string;
+  agent: string;
+  command: string;
+  cwd: string;
+  worktree: string | null;
+  branch: string | null;
+  pid: number | null;
+  status: RunStatus;
+  exit_code: number | null;
+  error: string | null;
+  log_path: string;
+  started_at: string;
+  ended_at: string | null;
+}

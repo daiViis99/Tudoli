@@ -9,6 +9,7 @@ import type {
   FieldDef,
   NewTask,
   Project,
+  Run,
   Proposal,
   ProposalStatus,
   SavedView,
@@ -102,6 +103,22 @@ export const useProposals = (status?: ProposalStatus) =>
   useQuery({
     queryKey: ["tudoli", "proposals", status ?? "all"],
     queryFn: () => call<Proposal[]>("list_proposals", status ? { status } : {}),
+  });
+
+export const useRuns = (limit = 50) =>
+  useQuery({
+    queryKey: ["tudoli", "runs", limit],
+    queryFn: () => call<Run[]>("list_runs", { limit }),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "running") ? 2000 : false),
+  });
+
+export const useRunLog = (id: number | null, running: boolean) =>
+  useQuery({
+    queryKey: ["tudoli", "run-log", id],
+    queryFn: () => call<string>("get_run_log", { id, tail: 400 }),
+    enabled: id !== null,
+    refetchInterval: running ? 1000 : false,
+    placeholderData: (prev) => prev,
   });
 
 export const useInfo = () =>

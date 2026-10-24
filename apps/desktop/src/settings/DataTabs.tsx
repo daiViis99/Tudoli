@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Archive, ArchiveRestore, Bot, FolderGit2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { call } from "../api/client";
-import { invalidateAll, useAgents, useDefaultPolicy, useFields, useProjects, useStatuses } from "../api/hooks";
+import { invalidateAll, useAgents, useDefaultPolicy, useFields, useProjects, useSettings, useStatuses } from "../api/hooks";
 import { CAPABILITIES, type AgentPolicy, type Autonomy, type Capability, type FieldKind, type StatusCategory } from "../api/types";
 import { queryClient } from "../lib/queryClient";
 import { toast } from "../store/toast";
@@ -238,6 +238,60 @@ function PolicyEditor({ policy, onChange }: { policy: AgentPolicy; onChange: (p:
   );
 }
 
+function DispatchSettings() {
+  const { data: agents = [] } = useAgents();
+  const { data: settings } = useSettings();
+  const [defaults, setDefaults] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({});
+  useEffect(() => {
+    call<Record<string, string>>("dispatch_defaults").then(setDefaults).catch(() => {});
+  }, []);
+  const configured = (settings?.["dispatch.agents"] ?? {}) as Record<string, { command?: string }>;
+  const names = [...new Set(["claude", "codex", ...agents.map((a) => a.name)])];
+  const save = async (name: string, command: string) => {
+    const next = { ...configured, [name]: { command } };
+    if (!command.trim()) delete next[name];
+    await run("set_setting", { key: "dispatch.agents", value: Object.keys(next).length ? next : null });
+  };
+  const test = async (name: string, command: string) => {
+    try {
+      const r = await call<{ detail: string }>("test_agent_command", { agent: name, command: command || undefined });
+      setResult((x) => ({ ...x, [name]: { ok: true, text: r.detail } }));
+    } catch (e) {
+      setResult((x) => ({ ...x, [name]: { ok: false, text: errorMessage(e) } }));
+    }
+  };
+  return (
+    <Section title="Dispatch commands">
+      <p className="text-[12.5px] text-muted">
+        What “Run with agent” starts for each agent. Placeholders: <code className="font-mono">{"{prompt}"}</code> (prompt as one argument),{" "}
+        <code className="font-mono">{"{prompt_file}"}</code>, <code className="font-mono">{"{ref}"}</code>, <code className="font-mono">{"{cwd}"}</code>. Without a prompt
+        placeholder the task prompt is sent on standard input. Leave empty to use the default. Agents run unattended, so allow what they need (for Claude Code e.g.{" "}
+        <code className="font-mono">--permission-mode acceptEdits</code> or <code className="font-mono">--allowedTools</code>).
+      </p>
+      <div className="space-y-2">
+        {names.map((name) => (
+          <div key={name}>
+            <div className="flex items-center gap-2">
+              <span className="w-24 shrink-0 truncate text-[13px] font-medium text-agent">{name}</span>
+              <InlineText
+                value={configured[name]?.command ?? ""}
+                placeholder={defaults[name] ?? "command template, e.g. myagent --file {prompt_file}"}
+                onCommit={(v) => save(name, v.trim())}
+                className="font-mono text-[12px]"
+              />
+              <Button size="sm" variant="outline" onClick={() => test(name, configured[name]?.command ?? "")}>
+                Test
+              </Button>
+            </div>
+            {result[name] && <div className={cn("mt-1 pl-[104px] text-[11.5px]", result[name].ok ? "text-success" : "text-danger")}>{result[name].text}</div>}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 export function AgentsTab() {
   const { data: agents = [] } = useAgents();
   const { data: def } = useDefaultPolicy();
@@ -289,6 +343,7 @@ export function AgentsTab() {
           ))}
         </div>
       </Section>
+      <DispatchSettings />
     </div>
   );
 }

@@ -7,6 +7,9 @@ mod deps;
 mod misc;
 mod projects;
 mod review;
+mod runs;
+
+pub use runs::{execute_run, tool_dirs};
 
 pub use projects::canonical as canonical_path;
 mod tasks;
