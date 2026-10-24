@@ -3,6 +3,7 @@ import { call, native } from "../api/client";
 import type { Nav } from "./ui";
 import { navKey, useUi } from "./ui";
 import { usePrefs } from "./prefs";
+import { usePlanner } from "./planner";
 import { queryClient } from "../lib/queryClient";
 import { toast } from "./toast";
 import { DEFAULT_VOICE_CONFIG, type VoiceAction, type VoiceCommandResult, type VoiceConfig, type VoiceOutcome, type VoiceUiAction } from "../api/types";
@@ -57,12 +58,14 @@ function parseNav(view: string): Nav | null {
 function applyUi(actions: VoiceUiAction[]) {
   for (const a of actions) {
     if (a.kind === "navigate") {
-      const nav = parseNav(a.value);
+      const nav = parseNav(String(a.value));
       if (nav) useUi.getState().setNav(nav);
+    } else if (a.kind === "track_plan" && typeof a.value === "object") {
+      usePlanner.getState().track(a.value.task, a.value.run);
     } else if (a.kind === "open_task") {
       useUi.getState().select(String(a.value).toUpperCase());
     } else if (a.kind === "set_theme") {
-      const mode = a.value as "light" | "dark" | "system";
+      const mode = String(a.value) as "light" | "dark" | "system";
       if (["light", "dark", "system"].includes(mode)) usePrefs.getState().setAppearance({ mode });
     }
   }

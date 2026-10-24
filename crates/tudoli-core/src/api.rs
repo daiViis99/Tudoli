@@ -64,6 +64,8 @@ pub const METHODS: &[&str] = &[
     "update_project",
     "delete_project",
     "project_for_path",
+    "get_repo_context",
+    "read_repo_file",
     "list_statuses",
     "create_status",
     "update_status",
@@ -84,6 +86,7 @@ pub const METHODS: &[&str] = &[
     "remove_dependency",
     "create_plan",
     "dispatch_task",
+    "plan_with_agent",
     "list_runs",
     "get_run",
     "get_run_log",
@@ -129,6 +132,8 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "list_projects",
     "get_project",
     "project_for_path",
+    "get_repo_context",
+    "read_repo_file",
     "list_statuses",
     "list_tasks",
     "get_task",
@@ -222,6 +227,13 @@ pub(crate) fn dispatch_ungated(
             let path: String = req(&p, "path")?;
             to_json(t.project_for_path(Path::new(&path))?)
         }
+
+        // repository context
+        "get_repo_context" => to_json(t.repo_context(actor, &req::<String>(&p, "project")?)?),
+        "read_repo_file" => Ok(json!({
+            "path": req::<String>(&p, "path")?,
+            "content": t.read_repo_file(actor, &req::<String>(&p, "project")?, &req::<String>(&p, "path")?)?
+        })),
 
         // statuses
         "list_statuses" => {
@@ -393,6 +405,7 @@ pub(crate) fn dispatch_ungated(
 
         // agent dispatch (user only; enforced in the service)
         "dispatch_task" => to_json(t.start_run(actor, whole(&p)?)?),
+        "plan_with_agent" => to_json(t.plan_with_agent(actor, whole(&p)?)?),
         "list_runs" => to_json(t.list_runs(actor, &whole(&p)?)?),
         "get_run" => {
             if let Actor::Agent(name) = actor {

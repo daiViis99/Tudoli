@@ -342,6 +342,16 @@ pub fn ensure_worktree(repo: &Path, path: &Path, branch: &str) -> Result<()> {
     Ok(())
 }
 
+/// stdout of `git -C <repo> <args>` when it succeeds.
+pub fn git_text(repo: &Path, args: &[&str]) -> Option<String> {
+    let mut c = git(repo).ok()?;
+    c.args(args).stderr(Stdio::null());
+    let out = c.output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).to_string())
+}
+
 /// Is `dir` inside a git work tree?
 pub fn is_git_repo(dir: &Path) -> bool {
     git(dir)

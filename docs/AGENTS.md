@@ -73,6 +73,8 @@ tudoli next [--claim] [-u] [-t TAG] [-A]
 tudoli dep add TASK BLOCKER | tudoli dep rm TASK BLOCKER   TASK waits for BLOCKER (cycles rejected)
 tudoli plan "Goal" -s "Design" -s "Build <- 1" -s "Test <- 2" [--assign agent]
 tudoli plan --file plan.json|-                           same, from JSON (see create_plan below)
+tudoli plan --into KEY-12 --file -                       plan INTO an existing goal (steps become its subtasks)
+tudoli plan "Goal" --with claude                         let an agent explore the repo and make the plan (foreground)
 tudoli claim REF | tudoli release REF [--keep-status]
 tudoli context [-A]
 tudoli log [--since D] [--actor user|agents|agent:NAME] [--task REF] [-n N]
@@ -134,7 +136,9 @@ Tools (all map onto the same core methods as the CLI):
 | `add_comment` | Progress notes |
 | `schedule_task` | Due date, time block (`start` + `end`/`duration_min`), reminder, recurrence |
 | `get_agenda` | Upcoming days grouped |
-| `create_plan` | Goal + steps with `depends_on` (zero-based indexes), created atomically; `assignee: "agent:*"` queues the steps |
+| `get_repo_context` / `read_repo_file` | Read-only view of the project's repository folder (structure, key docs, recent commits; secrets excluded) |
+| `plan_with_agent` | User-only: start a planning run — the agent explores the repo and calls `create_plan` with `parent` |
+| `create_plan` | Goal (or `parent` = existing task) + steps with `depends_on` (zero-based indexes), created atomically; `assignee: "agent:*"` queues the steps |
 | `add_dependency` / `remove_dependency` | Make a task wait for another (blocked tasks never appear in the agent queue) |
 | `agent_queue` / `claim_next_task` / `claim_task` / `release_task` | Agent work queue |
 | `list_proposals` | Your proposals/review requests and the user's decisions (with rejection notes) |

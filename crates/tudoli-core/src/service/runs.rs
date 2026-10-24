@@ -21,7 +21,8 @@ use super::{in_tx, Tudoli};
 use crate::db::{self, ts};
 use crate::error::{Error, Result};
 use crate::models::{
-    validate_agent_name, Actor, DispatchRequest, Run, RunFilter, RunStatus, TaskDetail,
+    validate_agent_name, Actor, DispatchRequest, NewTask, PlanRequest, PlanStarted, Run, RunFilter,
+    RunPurpose, RunStatus, TaskDetail,
 };
 use crate::runner::{self, PromptMode};
 
@@ -35,6 +36,11 @@ fn run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Run> {
         task_ref: row.get("task_ref")?,
         task_title: row.get("task_title")?,
         agent: row.get("agent")?,
+        purpose: if row.get::<_, String>("purpose")? == "plan" {
+            RunPurpose::Plan
+        } else {
+            RunPurpose::Work
+        },
         command: row.get("command")?,
         cwd: row.get("cwd")?,
         worktree: row.get("worktree")?,
@@ -238,15 +244,26 @@ impl Tudoli {
             )));
         }
 
+        let planning = req.purpose == RunPurpose::Plan;
         let agent_actor = Actor::Agent(agent.clone());
-        self.claim_task(&agent_actor, &task.reference)?;
+        // Planning agents don't take the task (they only add steps under it).
+        if !planning {
+            self.claim_task(&agent_actor, &task.reference)?;
+        }
 
         let runs_dir = self.data_dir().join("runs");
         std::fs::create_dir_all(&runs_dir)?;
         let run_id = in_tx(&self.conn, || {
             self.conn.execute(
-                "INSERT INTO runs (task_id, agent, command, cwd, log_path, started_at) VALUES (?1, ?2, ?3, ?4, '', ?5)",
-                params![task_id, agent, template, repo.to_string_lossy(), ts(Utc::now())],
+                "INSERT INTO runs (task_id, agent, purpose, command, cwd, log_path, started_at) VALUES (?1, ?2, ?3, ?4, ?5, '', ?6)",
+                params![
+                    task_id,
+                    agent,
+                    req.purpose.as_str(),
+                    template,
+                    repo.to_string_lossy(),
+                    ts(Utc::now())
+                ],
             )?;
             let id = self.conn.last_insert_rowid();
             let log = runs_dir.join(format!("{id}.log"));
@@ -259,7 +276,11 @@ impl Tudoli {
                 "run.started",
                 "run",
                 Some(id),
-                format!("Started {agent} on {}", task.reference),
+                if planning {
+                    format!("{agent} is planning {}", task.reference)
+                } else {
+                    format!("Started {agent} on {}", task.reference)
+                },
                 json!({ "ref": task.reference, "agent": agent }),
             )?;
             Ok(id)
@@ -269,17 +290,21 @@ impl Tudoli {
             let log = runs_dir.join(format!("{run_id}.log"));
             std::fs::write(&log, "")?;
             let detail = self.get_task(&Actor::User, &task.reference)?;
-            std::fs::write(
-                prompt_path(&log.to_string_lossy()),
-                build_prompt(&detail, &agent),
-            )?;
+            let prompt = if planning {
+                let ctx = crate::repo::scan(&repo)?;
+                build_plan_prompt(&detail, &agent, &ctx.to_prompt(150))
+            } else {
+                build_prompt(&detail, &agent)
+            };
+            std::fs::write(prompt_path(&log.to_string_lossy()), prompt)?;
             if use_worktree {
-                let branch = format!("tudoli/{}", task.reference);
+                let suffix = if planning { "-plan" } else { "" };
+                let branch = format!("tudoli/{}{suffix}", task.reference);
                 let dir = self
                     .data_dir()
                     .join("worktrees")
                     .join(&project.key)
-                    .join(&task.reference);
+                    .join(format!("{}{suffix}", task.reference));
                 runner::ensure_worktree(&repo, &dir, &branch)?;
                 Ok((dir, Some(branch)))
             } else {
@@ -313,13 +338,53 @@ impl Tudoli {
             .map(Path::to_path_buf)
             .ok_or_else(|| Error::validation("dispatch needs a database file"))?;
         let run = self.prepare_run(actor, req)?;
-        let id = run.id;
-        std::thread::Builder::new()
-            .name(format!("tudoli-run-{id}"))
-            .spawn(move || {
-                let _ = execute_run(&db_path, id, &mut |_| {});
-            })?;
+        spawn_run(db_path, run.id)?;
         Ok(run)
+    }
+
+    /// Create the goal task and prepare a planning run (nothing is executed yet).
+    pub fn prepare_plan(&self, actor: &Actor, req: PlanRequest) -> Result<PlanStarted> {
+        user_only(actor, "start planning runs")?;
+        let goal = req.goal.trim().to_string();
+        if goal.is_empty() {
+            return Err(Error::validation("describe the goal to plan"));
+        }
+        let task = self.create_task(
+            actor,
+            NewTask {
+                title: goal,
+                description: req.description.clone(),
+                project: req.project.clone(),
+                ..Default::default()
+            },
+        )?;
+        let dispatch = DispatchRequest {
+            task: task.reference.clone(),
+            agent: req.agent,
+            worktree: Some(req.worktree.unwrap_or(true)),
+            command: req.command,
+            purpose: RunPurpose::Plan,
+        };
+        match self.prepare_run(actor, dispatch) {
+            Ok(run) => Ok(PlanStarted { task, run }),
+            Err(e) => {
+                // Don't leave a goal behind that nobody is planning.
+                let _ = self.delete_task(actor, &task.reference);
+                Err(e)
+            }
+        }
+    }
+
+    /// Ask an agent to plan a goal in the background: it reads the repository, creates the
+    /// steps under the goal and leaves a summary comment (used by the desktop app and voice).
+    pub fn plan_with_agent(&self, actor: &Actor, req: PlanRequest) -> Result<PlanStarted> {
+        let db_path = self
+            .path()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| Error::validation("dispatch needs a database file"))?;
+        let started = self.prepare_plan(actor, req)?;
+        spawn_run(db_path, started.run.id)?;
+        Ok(started)
     }
 
     /// Stop a running agent (and everything it started).
@@ -394,12 +459,28 @@ impl Tudoli {
     ) {
         let _ = (|| -> Result<()> {
             let current = self.get_run(id)?;
+            let mut error = error;
             // A cancel request wins over whatever the process reported.
-            let status = if current.status == RunStatus::Cancelled {
+            let mut status = if current.status == RunStatus::Cancelled {
                 RunStatus::Cancelled
             } else {
                 status
             };
+            // A planning run that created no steps did not plan anything.
+            if current.purpose == RunPurpose::Plan && status == RunStatus::Succeeded {
+                let steps: i64 = self.conn.query_row(
+                    "SELECT COUNT(*) FROM tasks WHERE parent_id = ?1",
+                    [self.resolve_task(&current.task_ref)?],
+                    |r| r.get(0),
+                )?;
+                if steps == 0 {
+                    status = RunStatus::Failed;
+                    error = Some(
+                        "the agent finished but created no steps (a suggest-mode agent's plan waits in the Review inbox)"
+                            .into(),
+                    );
+                }
+            }
             self.conn.execute(
                 "UPDATE runs SET status = ?1, exit_code = ?2, error = ?3, ended_at = ?4 WHERE id = ?5",
                 params![status.as_str(), exit_code, error, ts(Utc::now()), id],
@@ -414,7 +495,9 @@ impl Tudoli {
                 .unwrap_or_default();
             let note = match status {
                 RunStatus::Succeeded
-                    if !task.category.is_closed() && task.status.to_lowercase() != "review" =>
+                    if current.purpose == RunPurpose::Work
+                        && !task.category.is_closed()
+                        && task.status.to_lowercase() != "review" =>
                 {
                     Some(format!(
                         "Run #{id} ({}) finished without completing this task.",
@@ -466,6 +549,41 @@ impl Tudoli {
             Ok(())
         })();
     }
+}
+
+fn spawn_run(db_path: PathBuf, id: i64) -> Result<()> {
+    std::thread::Builder::new()
+        .name(format!("tudoli-run-{id}"))
+        .spawn(move || {
+            let _ = execute_run(&db_path, id, &mut |_| {});
+        })?;
+    Ok(())
+}
+
+/// Prompt for a planning run: explore, plan into Tudoli, summarize — never implement.
+fn build_plan_prompt(d: &TaskDetail, agent: &str, repo_context: &str) -> String {
+    let t = &d.task;
+    let mut p = format!(
+        "You are the agent `{agent}`. Your job is to PLAN a goal for the user's Tudoli task list — not to implement it.\n\n# Goal {}: {}\n\n",
+        t.reference, t.title
+    );
+    if !t.description.trim().is_empty() {
+        p.push_str(&format!("{}\n\n", t.description.trim()));
+    }
+    p.push_str(&format!(
+        "## What to do\n\
+1. Explore the repository you are in (structure and key documents are below; open the files that matter). Do NOT modify any file.\n\
+2. Break the goal into concrete steps (usually 3-12). Each step must be doable in one working session by a developer or an AI coding agent and have a clear definition of done in its description; name the files or modules involved.\n\
+3. Use `depends_on` (zero-based indexes of steps that must finish first) only where order really matters, so independent steps can run in parallel.\n\
+4. Put the plan into Tudoli with ONE command, JSON on standard input:\n\n\
+```\ntudoli plan --into {r} --assign agent --file - <<'JSON'\n{{\"steps\": [\n  {{\"title\": \"Short imperative title\", \"description\": \"What to do and how we know it is done\", \"depends_on\": [], \"priority\": \"medium\", \"estimate_min\": 60}},\n  {{\"title\": \"Next step\", \"description\": \"…\", \"depends_on\": [0]}}\n]}}\nJSON\n```\n\
+   (If your shell has no heredocs, write the JSON to a file and use `--file plan.json`.)\n\
+5. Then leave a short summary for the user: `tudoli comment {r} \"…\"` — the approach, the order, the main risks or open questions (3-6 sentences, plain text).\n\
+Do not run `tudoli done` and do not create the plan twice. If a command answers `pending_review`, the plan waits for the user's approval — do not retry. `TUDOLI_AGENT` is set and `tudoli` is on your PATH.\n\n\
+## Repository overview\n{repo_context}\n",
+        r = t.reference
+    ));
+    p
 }
 
 fn build_prompt(d: &TaskDetail, agent: &str) -> String {

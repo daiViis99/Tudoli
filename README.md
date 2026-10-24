@@ -24,6 +24,11 @@ you decide what each agent is allowed to do.
   progress and complete them; you watch it live.
 - **Dependencies & goal plans:** tasks can block each other; agents only receive unblocked work,
   and `tudoli plan` / MCP `create_plan` turns a goal into a dependent subtask graph atomically.
+- **Agent-made plans with repo context:** a project's repository folder is readable by Tudoli
+  (`get_repo_context`, `read_repo_file`; secret files like `.env` are never exposed). "Plan with an
+  agent" (`tudoli plan "Goal" --with claude`, the app, or voice) does not plan by itself: it
+  launches the chosen agent, which explores the repo, creates the steps with dependencies in
+  Tudoli (`tudoli plan --into KEY-N`) and leaves a note — the voice assistant then only summarizes.
 - **Review inbox & autonomy:** per agent *suggest* (changes wait for approval), *review* (finished
   work waits for approval) or *autonomous*; approve/reject with a note the agent can read.
 - **Agent dispatch:** press *Run* on a task (or `tudoli dispatch KEY-12 --with claude`) and Tudoli

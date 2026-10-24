@@ -81,7 +81,7 @@ export const ACTIONS: Action[] = [
     enabled: () => useVoice.getState().config.enabled,
     run: () => void useVoice.getState().toggle(),
   },
-  { id: "plan.ai", title: "Plan a goal with AI…", section: "Task", keys: [], run: () => ui().setPlanOpen(true) },
+  { id: "plan.ai", title: "Plan a goal with an agent…", section: "Task", keys: [], run: () => ui().setPlanOpen(true) },
   { id: "completed.toggle", title: "Show / hide completed", section: "View", keys: ["shift+h"], run: () => ui().toggleCompleted() },
 
   // Navigation

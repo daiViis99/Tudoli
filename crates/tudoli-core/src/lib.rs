@@ -8,6 +8,7 @@ pub mod error;
 pub mod models;
 pub mod quickadd;
 pub mod recurrence;
+pub mod repo;
 pub mod runner;
 mod service;
 pub mod tools;

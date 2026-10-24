@@ -140,7 +140,12 @@ impl Tudoli {
     /// Create a goal with dependent steps in one transaction (all or nothing).
     pub fn create_plan(&self, actor: &Actor, input: PlanInput) -> Result<PlanResult> {
         let goal = input.goal.trim().to_string();
-        if goal.is_empty() {
+        let parent_ref = input
+            .parent
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty());
+        if goal.is_empty() && parent_ref.is_none() {
             return Err(Error::validation("plan goal is required"));
         }
         let n = input.steps.len();
@@ -162,18 +167,36 @@ impl Tudoli {
             }
         }
         in_tx(&self.conn, || {
-            let goal_task = self.create_task(
-                actor,
-                NewTask {
-                    title: goal.clone(),
-                    description: input.description.clone(),
-                    project: input.project.clone(),
-                    priority: input.priority,
-                    due: input.due.clone(),
-                    tags: input.tags.clone(),
-                    ..Default::default()
-                },
-            )?;
+            let goal_task = match parent_ref {
+                Some(r) => {
+                    let task = self.task_by_id(self.resolve_task(r)?)?;
+                    self.authorize(actor, Capability::Create, Some(task.project_id))?;
+                    if task.category.is_closed() {
+                        return Err(Error::Conflict(format!(
+                            "{} is already {}",
+                            task.reference, task.status
+                        )));
+                    }
+                    task
+                }
+                None => self.create_task(
+                    actor,
+                    NewTask {
+                        title: goal.clone(),
+                        description: input.description.clone(),
+                        project: input.project.clone(),
+                        priority: input.priority,
+                        due: input.due.clone(),
+                        tags: input.tags.clone(),
+                        ..Default::default()
+                    },
+                )?,
+            };
+            let goal = if goal.is_empty() {
+                goal_task.title.clone()
+            } else {
+                goal
+            };
             let mut ids = Vec::with_capacity(n);
             for step in &input.steps {
                 let t = self.create_task(

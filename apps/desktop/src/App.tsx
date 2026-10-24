@@ -16,6 +16,8 @@ import { applyAppearance } from "./theme/themes";
 import { MainView } from "./views/MainView";
 import { VoicePanel } from "./components/VoicePanel";
 import { PlanDialog } from "./components/PlanDialog";
+import { PlannerStatus } from "./components/PlannerStatus";
+import { startPlannerWatch } from "./store/planner";
 import { useVoice } from "./store/voice";
 import { useVoicePtt } from "./voice/useVoicePtt";
 import { useSettings } from "./api/hooks";
@@ -62,6 +64,7 @@ export default function App() {
       ),
     [],
   );
+  useEffect(() => startPlannerWatch(), []);
   useEffect(() => onNativeEvent("quick-add", () => useUi.getState().focusQuickAdd()), []);
 
   return (
@@ -74,6 +77,7 @@ export default function App() {
       <CommandPalette />
       <SettingsDialog />
       <PlanDialog />
+      <PlannerStatus />
       <VoicePanel />
       <Toaster />
     </div>

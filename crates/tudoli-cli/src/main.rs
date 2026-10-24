@@ -404,6 +404,15 @@ struct PlanArgs {
     /// Default assignee of the steps (`agent` queues them for agents)
     #[arg(long)]
     assign: Option<String>,
+    /// Plan into this existing task (its steps become subtasks) instead of creating a goal
+    #[arg(long, value_name = "TASK")]
+    into: Option<String>,
+    /// Let this agent explore the repository and make the plan (runs it in the foreground)
+    #[arg(long, value_name = "AGENT", conflicts_with_all = ["into", "file", "steps"])]
+    with: Option<String>,
+    /// Override the agent command template (with `--with`)
+    #[arg(long, requires = "with")]
+    command: Option<String>,
 }
 
 #[derive(Args)]
@@ -1375,6 +1384,7 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                     agent: a.with,
                     worktree: Some(!a.no_worktree),
                     command: a.command,
+                    ..Default::default()
                 },
             )?;
             if !ctx.json {
@@ -1476,6 +1486,49 @@ fn run(cli: Cli, json: bool) -> Result<()> {
             ctx.print(&task, |t| output::success(output::task_line(t, 0)))
         }
 
+        Command::Plan(a) if a.with.is_some() => {
+            let db_path = t
+                .path()
+                .map(std::path::Path::to_path_buf)
+                .ok_or_else(|| Error::validation("planning needs a database file"))?;
+            let started = t.prepare_plan(
+                actor,
+                PlanRequest {
+                    goal: a.goal.clone().unwrap_or_default(),
+                    description: a.description.clone(),
+                    project: ctx.project.clone(),
+                    agent: a.with.clone().unwrap_or_default(),
+                    worktree: None,
+                    command: a.command.clone(),
+                },
+            )?;
+            let run = started.run;
+            if !ctx.json {
+                println!(
+                    "▶ planning {}: {} explores the repository ({})",
+                    started.task.reference, run.agent, run.cwd
+                );
+            }
+            let json = ctx.json;
+            let finished = execute_run(&db_path, run.id, &mut |line| {
+                if !json {
+                    println!("│ {line}");
+                }
+            })?;
+            let goal = t.get_task(actor, &started.task.reference)?;
+            ctx.print(&(&finished, &goal), |(r, g)| {
+                output::run_summary(r);
+                println!("{}", output::task_line(&g.task, 0));
+                for s in &g.subtasks {
+                    println!("{}", output::task_line(s, 1));
+                }
+            })?;
+            if finished.status != RunStatus::Succeeded {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+
         Command::Plan(a) => {
             let input = plan_input(&ctx, a)?;
             if ctx.gate("create_plan", serde_json::to_value(&input)?)? {
@@ -1548,6 +1601,7 @@ fn plan_input(ctx: &Ctx, a: PlanArgs) -> Result<PlanInput> {
     if let Some(g) = a.goal.filter(|g| !g.is_empty()) {
         input.goal = g;
     }
+    input.parent = a.into.or(input.parent);
     input.description = a.description.or(input.description);
     input.due = a.due.or(input.due);
     input.assignee = a.assign.or(input.assignee);

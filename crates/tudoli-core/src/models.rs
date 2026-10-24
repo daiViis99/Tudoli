@@ -988,7 +988,11 @@ pub struct PlanStep {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlanInput {
+    /// Title of the goal task to create. Not needed with `parent`.
     pub goal: String,
+    /// Plan *into* this existing task instead of creating a new goal: the steps become its
+    /// subtasks (used when an agent plans a goal the user already created).
+    pub parent: Option<String>,
     pub description: Option<String>,
     pub project: Option<String>,
     pub priority: Option<Priority>,
@@ -1003,6 +1007,26 @@ pub struct PlanInput {
 pub struct PlanResult {
     pub goal: Task,
     pub steps: Vec<Task>,
+}
+
+/// What a run is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum RunPurpose {
+    /// The agent does the task.
+    #[default]
+    Work,
+    /// The agent explores the repository and plans the goal into Tudoli (it changes no code).
+    Plan,
+}
+
+impl RunPurpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunPurpose::Work => "work",
+            RunPurpose::Plan => "plan",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1049,6 +1073,7 @@ pub struct Run {
     pub task_ref: String,
     pub task_title: String,
     pub agent: String,
+    pub purpose: RunPurpose,
     pub command: String,
     pub cwd: String,
     pub worktree: Option<String>,
@@ -1082,4 +1107,27 @@ pub struct DispatchRequest {
     pub worktree: Option<bool>,
     /// Override the command template (`claude -p`, placeholders `{prompt}`, `{prompt_file}`, `{ref}`, `{cwd}`).
     pub command: Option<String>,
+    /// `plan`: the agent plans the goal instead of doing it.
+    pub purpose: RunPurpose,
+}
+
+/// Ask an agent to plan a goal: Tudoli creates the goal task, the agent reads the repository and
+/// puts the plan (steps with dependencies) under it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanRequest {
+    pub goal: String,
+    pub description: Option<String>,
+    pub project: Option<String>,
+    /// Agent that does the planning (e.g. `claude`).
+    pub agent: String,
+    /// Isolated worktree for the planning run (default true; it only protects against stray edits).
+    pub worktree: Option<bool>,
+    pub command: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanStarted {
+    pub task: Task,
+    pub run: Run,
 }

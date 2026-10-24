@@ -67,6 +67,7 @@ fn req(task: &Task, command: &str) -> DispatchRequest {
         agent: "bot".into(),
         worktree: Some(true),
         command: Some(command.into()),
+        ..Default::default()
     }
 }
 

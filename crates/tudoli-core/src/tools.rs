@@ -244,6 +244,26 @@ pub fn tools() -> Vec<Tool> {
             default_project: false,
         },
         Tool {
+            name: "get_repo_context",
+            method: "get_repo_context",
+            title: "Repository context",
+            description: "What the project's repository folder contains: branch, recent commits, file tree (secrets excluded), languages and key documents (README, CLAUDE.md, package.json, ...). Use it to understand a project before planning or answering questions about it.",
+            schema: || object(json!({ "project": s("Project key; defaults to the current repository's project") }), &[]),
+            read_only: true,
+            destructive: false,
+            default_project: true,
+        },
+        Tool {
+            name: "read_repo_file",
+            method: "read_repo_file",
+            title: "Read repository file",
+            description: "Read one text file (up to 64 KB) from the project's repository folder. Secrets (.env, keys), binaries and anything outside the folder are refused.",
+            schema: || object(json!({ "project": s("Project key; defaults to the current repository's project"), "path": s("Path relative to the repository root, e.g. src/main.rs") }), &["path"]),
+            read_only: true,
+            destructive: false,
+            default_project: true,
+        },
+        Tool {
             name: "create_plan",
             method: "create_plan",
             title: "Create plan",
@@ -251,7 +271,8 @@ pub fn tools() -> Vec<Tool> {
             schema: || {
                 object(
                     json!({
-                        "goal": s("The overall goal (becomes the parent task)"),
+                        "goal": s("The overall goal (becomes the parent task). Not needed when `parent` is given"),
+                        "parent": s("Plan INTO this existing task: the steps become its subtasks and no new goal is created"),
                         "description": s("Context for the goal (markdown)"),
                         "project": s("Project key (defaults to the current repository's project)"),
                         "priority": priority(),
@@ -274,7 +295,7 @@ pub fn tools() -> Vec<Tool> {
                             }), &["title"])
                         }
                     }),
-                    &["goal", "steps"],
+                    &["steps"],
                 )
             },
             read_only: false,

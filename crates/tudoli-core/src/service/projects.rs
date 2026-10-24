@@ -171,6 +171,29 @@ impl Tudoli {
             .ok_or_else(|| Error::not_found(format!("project #{id}")))
     }
 
+    fn repo_root(&self, actor: &Actor, ident: &str) -> Result<(Project, PathBuf)> {
+        let p = self.get_project(actor, ident)?;
+        let root = p.repo_path.as_deref().map(PathBuf::from).ok_or_else(|| {
+            Error::validation(format!(
+                "project {} has no repository folder — link one in Settings → Projects",
+                p.key
+            ))
+        })?;
+        Ok((p, root))
+    }
+
+    /// File tree, key documents and recent history of the project's repository folder.
+    pub fn repo_context(&self, actor: &Actor, ident: &str) -> Result<crate::repo::RepoContext> {
+        let (_, root) = self.repo_root(actor, ident)?;
+        crate::repo::scan(&root)
+    }
+
+    /// One text file from the project's repository folder (secrets and binaries are refused).
+    pub fn read_repo_file(&self, actor: &Actor, ident: &str, path: &str) -> Result<String> {
+        let (_, root) = self.repo_root(actor, ident)?;
+        crate::repo::read_file(&root, path)
+    }
+
     pub fn inbox(&self) -> Result<Project> {
         self.find_project(INBOX_KEY)
     }

@@ -475,22 +475,49 @@ fn conversation_memory_runaway_loops_and_misconfiguration() {
 }
 
 #[test]
-fn plan_with_ai_returns_a_plan_that_create_plan_accepts() {
+fn summarizes_a_plan_made_by_an_agent() {
     let r = rig();
-    r.mock.state.lock().unwrap().chat_script = vec![say(
-        &json!({ "goal": "ignored", "description": "Ship it", "steps": [
-            { "title": "Design", "depends_on": [] },
-            { "title": "Build", "depends_on": [0], "estimate_min": 120 }
-        ]})
-        .to_string(),
-    )];
-    let plan = r
+    // the agent's plan, as `tudoli plan --into` would have created it
+    let goal = api::dispatch(
+        &r.t,
+        &Actor::User,
+        "create_task",
+        json!({ "title": "Ship dark mode" }),
+    )
+    .unwrap();
+    let goal_ref = goal["ref"].as_str().unwrap().to_string();
+    api::dispatch(
+        &r.t,
+        &Actor::Agent("claude".into()),
+        "create_plan",
+        json!({ "parent": goal_ref, "steps": [
+            { "title": "Design tokens", "description": "Add CSS variables" },
+            { "title": "Build toggle", "depends_on": [0] }
+        ]}),
+    )
+    .unwrap();
+    api::dispatch(
+        &r.t,
+        &Actor::Agent("claude".into()),
+        "add_comment",
+        json!({ "ref": goal_ref, "body": "Tokens first, then the toggle." }),
+    )
+    .unwrap();
+    r.mock.state.lock().unwrap().chat_script = vec![say("Two steps: tokens, then the toggle.")];
+    let out = r
         .svc
-        .call_with(&r.t, "voice_plan", json!({ "goal": "Ship dark mode" }))
+        .call_with(&r.t, "voice_summarize_plan", json!({ "task": goal_ref }))
         .unwrap();
-    assert_eq!(plan["goal"], "Ship dark mode");
-    let created = api::dispatch(&r.t, &Actor::User, "create_plan", plan).unwrap();
-    assert_eq!(created["steps"][1]["blocked"], true);
+    assert_eq!(out["summary"], "Two steps: tokens, then the toggle.");
+    assert_eq!(out["steps"], 2);
     let s = r.mock.state.lock().unwrap();
-    assert_eq!(s.chat_requests[0]["response_format"]["type"], "json_object");
+    let sent = s.chat_requests[0]["messages"][1]["content"]
+        .as_str()
+        .unwrap();
+    assert!(sent.contains("2. Build toggle (after step 1)"), "{sent}");
+    assert!(sent.contains("Tokens first"), "{sent}");
+    assert!(
+        s.chat_requests[0].get("tools").is_none(),
+        "summaries use no tools"
+    );
 }

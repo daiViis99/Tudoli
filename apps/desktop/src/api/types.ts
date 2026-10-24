@@ -315,6 +315,7 @@ export interface Proposal {
   decided_by: string | null;
 }
 
+export type RunPurpose = "work" | "plan";
 export type RunStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
 
 export interface Run {
@@ -322,6 +323,7 @@ export interface Run {
   task_ref: string;
   task_title: string;
   agent: string;
+  purpose: RunPurpose;
   command: string;
   cwd: string;
   worktree: string | null;
@@ -364,8 +366,8 @@ export interface VoiceAction {
 }
 
 export interface VoiceUiAction {
-  kind: "navigate" | "open_task" | "set_theme";
-  value: string;
+  kind: "navigate" | "open_task" | "set_theme" | "track_plan";
+  value: string | { task: string; run: number };
 }
 
 export type VoiceOutcome =
@@ -375,4 +377,29 @@ export type VoiceOutcome =
 export interface VoiceCommandResult {
   transcript: string;
   outcome: VoiceOutcome | null;
+}
+
+export interface RepoDoc {
+  path: string;
+  excerpt: string;
+  truncated: boolean;
+}
+
+/** What Tudoli can read from the project's repository folder (`get_repo_context`). */
+export interface RepoContext {
+  root: string;
+  is_git: boolean;
+  branch: string | null;
+  recent_commits: string[];
+  changes: string[];
+  file_count: number;
+  files: string[];
+  files_truncated: boolean;
+  languages: [string, number][];
+  docs: RepoDoc[];
+}
+
+export interface PlanStarted {
+  task: Task;
+  run: Run;
 }

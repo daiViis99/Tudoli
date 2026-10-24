@@ -161,6 +161,24 @@ fn extra_tools() -> Vec<Tool> {
             },
             true,
         ),
+        Tool {
+            default_project: true,
+            ..voice_tool(
+                "plan_with_agent",
+                "plan_with_agent",
+                "Plan with agent",
+                "Plan a goal by delegating to an AI agent (e.g. claude): it reads the project's repository, breaks the goal into steps with dependencies and puts the plan into Tudoli in the background. Use this for every request to plan, break down or design the work for a goal — never write the steps yourself. The user confirms on screen.",
+                || {
+                    json!({ "type": "object", "properties": {
+                        "goal": s("The goal to plan, as a short title"),
+                        "description": s("Extra context or constraints the user mentioned"),
+                        "agent": s("Agent name, e.g. claude or codex"),
+                        "project": s("Project key (defaults to the current project)")
+                    }, "required": ["goal", "agent"] })
+                },
+                true,
+            )
+        },
         voice_tool(
             "list_runs",
             "list_runs",
@@ -237,6 +255,7 @@ Rules:\n\
 - Tool dates must be English or ISO: today, tomorrow 9:00, fri, +3d, next week, 2026-11-02 14:30. Translate Czech (zítra, pozítří, v pátek, příští týden) yourself.\n\
 - Priorities: none, low, medium, high, urgent. Create tasks in the current project unless told otherwise.\n\
 - After changing something, say what you did. Never claim success without a successful tool result; if a tool returns an error, say so briefly.\n\
+- To plan or break down a goal, call plan_with_agent with the agent the user names (default claude): that agent explores the repository and creates the plan in Tudoli by itself, in the background. Do not invent the steps yourself; just say that the agent is planning and that you will summarize when it is done.\n\
 - Destructive or costly actions (delete, cancel a run, start an agent, approve/reject review items) are confirmed by the user on screen; just call the tool.\n\n\
 Now: {} {} (UTC{}).\n\
 Current view: {}. Current project: {}. Selected task: {}.",
@@ -293,6 +312,11 @@ fn confirm_summary(tool: &Tool, args: &Value) -> String {
             "Run agent {} on {}",
             get("agent").unwrap_or_default(),
             get("task").unwrap_or_default()
+        ),
+        "plan_with_agent" => format!(
+            "Let {} plan \"{}\" from the project repository",
+            get("agent").unwrap_or_default(),
+            get("goal").unwrap_or_default()
         ),
         "cancel_run" => format!("Cancel run #{}", get("id").unwrap_or_default()),
         "decide_proposal" => format!(
@@ -542,6 +566,16 @@ impl Session {
             _ => {}
         }
         let result = exec(tool.method, args.clone());
+        if let (true, Ok(v)) = (tool.name == "plan_with_agent", &result) {
+            // The UI follows the planning run and asks for a summary when it finishes.
+            self.ui.push(UiAction {
+                kind: "track_plan".into(),
+                value: json!({
+                    "task": v.pointer("/task/ref").cloned().unwrap_or(Value::Null),
+                    "run": v.pointer("/run/id").cloned().unwrap_or(Value::Null),
+                }),
+            });
+        }
         self.actions.push(ActionLog {
             tool: tool.name.to_string(),
             summary: describe(tool, &args, &result),

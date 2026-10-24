@@ -480,3 +480,82 @@ fn dispatch_runs_an_agent_in_a_worktree() {
         .unwrap();
     assert_eq!(out.status.code(), Some(3));
 }
+
+#[cfg(unix)]
+#[test]
+fn an_agent_plans_a_goal_after_reading_the_repository() {
+    let env = Env::new();
+    let repo = env.dir.path().join("planrepo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["-c", "user.name=T", "-c", "user.email=t@e.com"])
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    std::fs::write(repo.join("README.md"), "# Planrepo\nA tiny web service.\n").unwrap();
+    std::fs::write(repo.join("src/main.rs"), "fn main() {}\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "init"]);
+    // the fake agent records the prompt it received, then plans and summarizes like a real one
+    let script = env.dir.path().join("planner.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\ncat > prompt.txt\ncp prompt.txt \"$TUDOLI_DB.prompt\"\n\
+         tudoli plan --into \"$1\" --assign agent --file - <<'JSON'\n\
+         {\"steps\":[{\"title\":\"Add the endpoint\",\"description\":\"src/main.rs\"},\
+         {\"title\":\"Write tests\",\"depends_on\":[0]}]}\nJSON\n\
+         tudoli comment \"$1\" \"Two steps: endpoint, then tests.\"\n",
+    )
+    .unwrap();
+
+    let in_repo = |args: &[&str]| {
+        let out = env
+            .cmd(None)
+            .current_dir(&repo)
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+        )
+    };
+    assert_eq!(in_repo(&["init", "--key", "PL"]).0, 0);
+
+    // the app can read the repository folder of the project
+    let (code, out) = in_repo(&["api", "get_repo_context", r#"{"project":"PL"}"#]);
+    assert_eq!(code, 0, "{out}");
+    let ctx: Value = serde_json::from_str(&out).unwrap();
+    assert!(ctx.to_string().contains("Planrepo"), "{ctx}");
+
+    let cmd = format!("sh {} {{ref}}", script.display());
+    let (code, out) = in_repo(&[
+        "plan",
+        "Add a health endpoint",
+        "--with",
+        "planner",
+        "--command",
+        &cmd,
+    ]);
+    assert_eq!(code, 0, "{out}");
+    let (_, out) = in_repo(&["show", "PL-1"]);
+    let goal: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(goal["subtasks"].as_array().unwrap().len(), 2, "{goal}");
+    assert_eq!(goal["comments"][0]["author"], "agent:planner");
+    let (_, out) = in_repo(&["show", "PL-3"]);
+    let step: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(step["blocked"], true);
+    let prompt = std::fs::read_to_string(env.dir.path().join("t.db.prompt")).unwrap();
+    assert!(
+        prompt.contains("PLAN a goal") && prompt.contains("Planrepo"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("src/main.rs"), "repo files are listed");
+}

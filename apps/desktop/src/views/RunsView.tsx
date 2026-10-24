@@ -86,6 +86,7 @@ export function RunsView() {
                   <Bot size={11} />
                   {r.agent}
                 </span>
+                {r.purpose === "plan" && <span className="rounded bg-accent/10 px-1.5 text-accent">planning</span>}
                 <span>{duration(r)}</span>
               </div>
             </button>

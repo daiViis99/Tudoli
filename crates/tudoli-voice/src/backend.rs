@@ -133,23 +133,25 @@ impl OpenAi {
         Ok(ids)
     }
 
-    /// One-shot completion that must answer with a JSON object (used by "Plan with AI").
-    pub fn chat_json(&self, system: &str, user: &str, cfg: &VoiceConfig) -> Result<Value> {
+    /// One-shot plain-text completion (no tools): used to summarize a finished plan.
+    pub fn complete(&self, system: &str, user: &str, cfg: &VoiceConfig) -> Result<String> {
         let payload = json!({
             "model": cfg.chat_model,
             "messages": [
                 { "role": "system", "content": system },
                 { "role": "user", "content": user }
-            ],
-            "response_format": { "type": "json_object" }
+            ]
         });
         let v = self.post_json(cfg, "/chat/completions", &payload)?;
-        let content = v
+        let text = v
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
-            .unwrap_or("");
-        serde_json::from_str(content)
-            .map_err(|_| Error::validation("the AI did not return valid JSON — try again"))
+            .unwrap_or("")
+            .trim();
+        if text.is_empty() {
+            return Err(Error::validation("the AI service returned no text"));
+        }
+        Ok(text.to_string())
     }
 }
 

@@ -26,7 +26,7 @@ pub const METHODS: &[&str] = &[
     "voice_command",
     "voice_confirm",
     "voice_reset",
-    "voice_plan",
+    "voice_summarize_plan",
 ];
 
 pub fn handles(method: &str) -> bool {
@@ -212,23 +212,23 @@ impl VoiceService {
                 self.sessions.lock().expect("poisoned").remove(&id);
                 Ok(json!({ "ok": true }))
             }
-            "voice_plan" => {
-                let goal = require_str(&params, "goal")?;
-                let project = params.get("project").and_then(Value::as_str).unwrap_or("");
+            "voice_summarize_plan" => {
+                let task = require_str(&params, "task")?;
+                let goal = exec("get_task", json!({ "ref": task }))?;
+                let run = match params.get("run").and_then(Value::as_i64) {
+                    Some(id) => exec("get_run", json!({ "id": id })).ok(),
+                    None => None,
+                };
+                let facts = plan_facts(&goal, run.as_ref());
+                let steps = goal["subtasks"].as_array().map_or(0, Vec::len);
+                let system = "You are the voice assistant of a task manager. An AI agent has just planned a goal \
+for the user by reading their repository and creating the steps in the task list. Summarize the result for the user: \
+what the plan is, the order of the steps and what depends on what, and any risks or questions the agent raised. \
+Two to four short sentences, read aloud: no markdown, no lists, no task ids spelled out. Use only the facts given. \
+If the run failed or created no steps, say so plainly. Reply in the language the goal is written in.";
                 let ai = OpenAi::new(self.key()?)?;
-                let system = "You break software/work goals into a small ordered plan for a task tracker. \
-Return a JSON object: {\"goal\": string, \"description\": string, \"steps\": [{\"title\": string (short, imperative), \"description\": string (what to do and when it is done), \"depends_on\": [zero-based indexes of steps that must finish first], \"estimate_min\": integer}]}. \
-3 to 10 steps, each small enough for one working session of a developer or an AI coding agent. Use depends_on only when order really matters. Write in the language of the goal.";
-                let user = format!(
-                    "Goal: {goal}\nProject: {}",
-                    if project.is_empty() { "none" } else { project }
-                );
-                let mut plan = ai.chat_json(system, &user, cfg)?;
-                plan["goal"] = json!(goal);
-                if !project.is_empty() {
-                    plan["project"] = json!(project);
-                }
-                Ok(plan)
+                let summary = ai.complete(system, &facts, cfg)?;
+                Ok(json!({ "summary": summary, "steps": steps }))
             }
             other => Err(Error::validation(format!("unknown voice method '{other}'"))),
         }
@@ -241,4 +241,54 @@ Return a JSON object: {\"goal\": string, \"description\": string, \"steps\": [{\
             tudoli_core::api::dispatch(t, &tudoli_core::Actor::User, m, p)
         })
     }
+}
+
+/// The facts a planning summary is based on: goal, steps with their dependencies, the agent's note.
+fn plan_facts(goal: &Value, run: Option<&Value>) -> String {
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+    let mut out = format!("Goal: {}\n", text(goal, "title"));
+    if let Some(r) = run {
+        out.push_str(&format!(
+            "Planning run: agent {} — {}{}\n",
+            text(r, "agent"),
+            text(r, "status"),
+            r["error"]
+                .as_str()
+                .map(|e| format!(" ({e})"))
+                .unwrap_or_default()
+        ));
+    }
+    let steps = goal["subtasks"].as_array().cloned().unwrap_or_default();
+    if steps.is_empty() {
+        out.push_str("No steps were created.\n");
+    }
+    for (i, s) in steps.iter().enumerate() {
+        let deps: Vec<String> = s["blocked_by"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|d| d.as_str())
+                    .filter_map(|d| {
+                        steps
+                            .iter()
+                            .position(|x| x["ref"].as_str() == Some(d))
+                            .map(|n| (n + 1).to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push_str(&format!("{}. {}", i + 1, text(s, "title")));
+        if !deps.is_empty() {
+            out.push_str(&format!(" (after step {})", deps.join(", ")));
+        }
+        let d = text(s, "description");
+        if !d.trim().is_empty() {
+            out.push_str(&format!(" — {}", d.trim().replace('\n', " ")));
+        }
+        out.push('\n');
+    }
+    if let Some(c) = goal["comments"].as_array().and_then(|c| c.last()) {
+        out.push_str(&format!("Agent's note: {}\n", text(c, "body")));
+    }
+    out
 }
