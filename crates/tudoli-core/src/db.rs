@@ -70,6 +70,35 @@ fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.commit()?;
     }
+    repair_deps_table(conn)?;
+    Ok(())
+}
+
+/// A database whose `task_deps` table does not have the expected columns (left over from an
+/// unreleased schema) would break every task query. Dependencies are the only data in it, so
+/// recreate the table instead of failing to start.
+fn repair_deps_table(conn: &Connection) -> Result<()> {
+    let columns: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('task_deps')")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let ok = ["task_id", "blocked_by_id", "created_at"]
+        .iter()
+        .all(|c| columns.iter().any(|x| x == c));
+    if columns.is_empty() || ok {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "DROP TABLE task_deps;
+         CREATE TABLE task_deps (
+             task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+             blocked_by_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+             created_at    TEXT NOT NULL,
+             PRIMARY KEY (task_id, blocked_by_id),
+             CHECK (task_id != blocked_by_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_task_deps_blocker ON task_deps(blocked_by_id);",
+    )?;
     Ok(())
 }
 

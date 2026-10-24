@@ -286,3 +286,19 @@ fn dispatch_exposes_plan_and_dependency_methods() {
     .unwrap();
     assert_eq!(r["blocked"], true);
 }
+
+#[test]
+fn a_task_deps_table_with_the_wrong_columns_is_repaired_on_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("t.db");
+    drop(Tudoli::open(&db).unwrap());
+    {
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(
+            "DROP TABLE task_deps; CREATE TABLE task_deps (task_id INTEGER, blocker_id INTEGER);",
+        )
+        .unwrap();
+    }
+    let t = Tudoli::open(&db).unwrap();
+    assert!(t.list_tasks(&Actor::User, &TaskFilter::default()).is_ok());
+}
