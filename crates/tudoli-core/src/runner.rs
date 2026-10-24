@@ -15,7 +15,9 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub fn default_command(agent: &str) -> Option<&'static str> {
     let a = agent.to_ascii_lowercase();
     if a.starts_with("claude") {
-        Some("claude -p --permission-mode acceptEdits")
+        Some(
+            r#"claude -p --permission-mode acceptEdits --allowedTools "Bash(tudoli *)" "Bash(git *)""#,
+        )
     } else if a.starts_with("codex") {
         Some("codex exec")
     } else {

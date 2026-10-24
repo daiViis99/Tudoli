@@ -767,6 +767,12 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| "Project".into())
             });
+            if ctx.gate(
+                "create_project",
+                json!({ "name": name, "key": key, "repo_path": repo.display().to_string() }),
+            )? {
+                return Ok(());
+            }
             let p = t.create_project(
                 actor,
                 NewProject {
@@ -831,22 +837,30 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 color,
                 description,
             } => {
-                let p = t.update_project(
-                    actor,
-                    &project,
-                    ProjectPatch {
-                        name,
-                        repo_path: none_or(repo),
-                        color: none_or(color),
-                        description: none_or(description),
-                        ..Default::default()
-                    },
-                )?;
+                let patch = ProjectPatch {
+                    name,
+                    repo_path: none_or(repo),
+                    color: none_or(color),
+                    description: none_or(description),
+                    ..Default::default()
+                };
+                let mut params = serde_json::to_value(&patch)?;
+                params["project"] = json!(project);
+                if ctx.gate("update_project", params)? {
+                    return Ok(());
+                }
+                let p = t.update_project(actor, &project, patch)?;
                 ctx.print(&p, |p| {
                     output::success(format!("Updated project {}", p.key))
                 })
             }
             ProjectCmd::Archive { project } => {
+                if ctx.gate(
+                    "update_project",
+                    json!({ "project": project, "archived": true }),
+                )? {
+                    return Ok(());
+                }
                 let p = t.update_project(
                     actor,
                     &project,
@@ -858,6 +872,12 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 ctx.print(&p, |p| output::success(format!("Archived {}", p.key)))
             }
             ProjectCmd::Unarchive { project } => {
+                if ctx.gate(
+                    "update_project",
+                    json!({ "project": project, "archived": false }),
+                )? {
+                    return Ok(());
+                }
                 let p = t.update_project(
                     actor,
                     &project,
@@ -1294,15 +1314,16 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                     FieldKindArg::Bool => FieldKind::Bool,
                     FieldKindArg::Url => FieldKind::Url,
                 };
-                let f = t.create_field_def(
-                    actor,
-                    NewFieldDef {
-                        name,
-                        kind,
-                        project_id,
-                        options,
-                    },
-                )?;
+                let def = NewFieldDef {
+                    name,
+                    kind,
+                    project_id,
+                    options,
+                };
+                if ctx.gate("create_field", serde_json::to_value(&def)?)? {
+                    return Ok(());
+                }
+                let f = t.create_field_def(actor, def)?;
                 ctx.print(&f, |f| {
                     output::success(format!("Created field {} ({})", f.name, f.kind.as_str()))
                 })

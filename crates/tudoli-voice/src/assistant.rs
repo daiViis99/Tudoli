@@ -354,6 +354,30 @@ fn parse_tool_calls(msg: &Value) -> Vec<ToolCall> {
         .unwrap_or_default()
 }
 
+/// Only the fields the API accepts back: responses can carry extras (`refusal`, `annotations`,
+/// `audio`, ...) that the request validation rejects.
+fn sanitized_assistant(message: &Value, calls: &[ToolCall]) -> Value {
+    let mut stored = json!({
+        "role": "assistant",
+        "content": message.get("content").and_then(Value::as_str).unwrap_or("")
+    });
+    if !calls.is_empty() {
+        stored["tool_calls"] = Value::Array(
+            calls
+                .iter()
+                .map(|c| {
+                    json!({
+                        "id": c.id,
+                        "type": "function",
+                        "function": { "name": c.name, "arguments": c.args.to_string() }
+                    })
+                })
+                .collect(),
+        );
+    }
+    stored
+}
+
 pub type Exec<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value>;
 
 impl Session {
@@ -559,12 +583,7 @@ impl Session {
             }
             let message = backend.chat(&self.messages, &tool_defs, cfg)?;
             let calls = parse_tool_calls(&message);
-            let mut stored = message.clone();
-            if stored.get("content").map(Value::is_null).unwrap_or(true) && !calls.is_empty() {
-                stored["content"] = json!("");
-            }
-            stored["role"] = json!("assistant");
-            self.messages.push(stored);
+            self.messages.push(sanitized_assistant(&message, &calls));
             if calls.is_empty() {
                 let text = message["content"].as_str().unwrap_or("").trim().to_string();
                 return Ok(Outcome::Reply {
@@ -629,6 +648,27 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[0].args["title"], "Milk");
         assert_eq!(calls[1].args, json!({}));
+    }
+
+    #[test]
+    fn echoed_assistant_messages_only_contain_accepted_fields() {
+        let msg = json!({ "role": "assistant", "content": null, "refusal": null, "annotations": [], "audio": null,
+            "tool_calls": [{ "id": "c1", "type": "function", "index": 0, "function": { "name": "list_tasks", "arguments": "{}" } }] });
+        let calls = parse_tool_calls(&msg);
+        let stored = sanitized_assistant(&msg, &calls);
+        let keys: Vec<&str> = stored
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys.len(), 3);
+        assert!(
+            keys.contains(&"role") && keys.contains(&"content") && keys.contains(&"tool_calls")
+        );
+        assert_eq!(stored["content"], "");
+        assert_eq!(stored["tool_calls"][0]["function"]["arguments"], "{}");
+        assert!(stored["tool_calls"][0].get("index").is_none());
     }
 
     #[test]

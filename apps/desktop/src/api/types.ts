@@ -354,7 +354,7 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   language: "",
   speak_replies: true,
   ptt_key: "ctrl+space",
-  global_shortcut: "CommandOrControl+Alt+V",
+  global_shortcut: "CommandOrControl+Shift+F9",
 };
 
 export interface VoiceAction {

@@ -33,7 +33,7 @@ impl Default for VoiceConfig {
             language: String::new(),
             speak_replies: true,
             ptt_key: "ctrl+space".into(),
-            global_shortcut: "CommandOrControl+Alt+V".into(),
+            global_shortcut: "CommandOrControl+Shift+F9".into(),
         }
     }
 }

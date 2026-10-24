@@ -378,6 +378,30 @@ fn review_inbox_workflow() {
     assert_eq!(env.ok(None, &["show", "RV-1"])["title"], "Ship it");
     let agents = env.ok(None, &["agent", "list"]);
     assert_eq!(agents[0]["policy"]["autonomy"], "suggest");
+
+    // structural commands are gated as well
+    let other = env.dir.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let other = other.display().to_string();
+    for args in [
+        vec!["project", "archive", "RV"],
+        vec!["project", "edit", "RV", "--name", "Renamed"],
+        vec!["field", "add", "Points", "--kind", "number"],
+        vec!["init", "--key", "ZZ", "--path", other.as_str()],
+    ] {
+        let res = env.ok(Some("claude"), &args);
+        assert_eq!(res["pending_review"], true, "{args:?}: {res}");
+    }
+    assert_eq!(
+        env.ok(None, &["project", "list"]).as_array().unwrap().len(),
+        2,
+        "no project was added or archived"
+    );
+    assert!(env
+        .ok(None, &["field", "list"])
+        .as_array()
+        .unwrap()
+        .is_empty());
 }
 
 #[cfg(unix)]

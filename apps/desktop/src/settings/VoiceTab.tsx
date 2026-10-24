@@ -26,7 +26,7 @@ export function VoiceTab() {
       await call("voice_key_set", { key });
       setKey("");
       setModels(t.models);
-      setStatus({ ok: true, text: `Key works and is stored in the system keychain (${t.models.length} models available).` });
+      setStatus({ ok: true, text: `Key works and is stored in the ${isTauri ? "system keychain" : "dev bridge memory"} (${t.models.length} models available).${modelWarning(t.models)}` });
       await refreshKey();
     } catch (e) {
       setStatus({ ok: false, text: errorMessage(e) });
@@ -40,7 +40,7 @@ export function VoiceTab() {
     try {
       const t = await call<{ models: string[] }>("voice_test", {});
       setModels(t.models);
-      setStatus({ ok: true, text: `Connection OK — ${t.models.length} models available.` });
+      setStatus({ ok: true, text: `Connection OK — ${t.models.length} models available.${modelWarning(t.models)}` });
     } catch (e) {
       setStatus({ ok: false, text: errorMessage(e) });
     } finally {
@@ -53,6 +53,11 @@ export function VoiceTab() {
     setStatus(null);
     await refreshKey();
     toast("API key removed", "success");
+  };
+
+  const modelWarning = (list: string[]) => {
+    const missing = [cfg.chat_model, cfg.transcribe_model].filter((m) => m && !list.includes(m));
+    return missing.length ? ` Note: ${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not available for this key — pick one from the suggestions below.` : "";
   };
 
   const speechModels = models.filter((m) => /whisper|transcribe/i.test(m));
@@ -129,7 +134,14 @@ export function VoiceTab() {
           {isTauri && (
             <>
               <label htmlFor="v-global">Push-to-talk (any app)</label>
-              <Input id="v-global" value={cfg.global_shortcut} onChange={(e) => void saveVoiceConfig({ global_shortcut: e.target.value })} className="w-56 font-mono" />
+              <div>
+                <Input id="v-global" value={cfg.global_shortcut} onChange={(e) => void saveVoiceConfig({ global_shortcut: e.target.value })} className="w-56 font-mono" />
+                {/(ctrl|control|commandorcontrol)/i.test(cfg.global_shortcut) && /(alt|option)/i.test(cfg.global_shortcut) && (
+                  <p className="mt-1 max-w-md text-[12px] text-warning">
+                    Ctrl+Alt is how Windows reports AltGr: with a shortcut like this you may no longer be able to type characters such as @ or € in other apps. Prefer Ctrl+Shift+… or a function key.
+                  </p>
+                )}
+              </div>
             </>
           )}
           <span>Speak replies</span>
@@ -137,7 +149,7 @@ export function VoiceTab() {
         </div>
         <p className="text-[12px] text-muted">
           Voice acts with your own permissions, but deleting, cancelling runs, starting agents and approving agents’ work always asks for an on-screen confirmation first.
-          Keys are written like <code className="font-mono">ctrl+space</code>; the global shortcut uses Tauri syntax like <code className="font-mono">CommandOrControl+Alt+V</code>.
+          Keys are written like <code className="font-mono">ctrl+space</code>; the global shortcut uses Tauri syntax like <code className="font-mono">CommandOrControl+Shift+F9</code>.
         </p>
       </Section>
     </div>
