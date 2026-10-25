@@ -113,6 +113,12 @@ pub const METHODS: &[&str] = &[
     "set_setting",
     "list_events",
     "last_seq",
+    "list_habits",
+    "create_habit",
+    "update_habit",
+    "delete_habit",
+    "check_habit",
+    "uncheck_habit",
     "list_agents",
     "list_proposals",
     "decide_proposal",
@@ -146,6 +152,7 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "list_fields",
     "list_views",
     "get_settings",
+    "list_habits",
     "list_events",
     "last_seq",
     "list_agents",
@@ -171,6 +178,7 @@ pub const DESTRUCTIVE_METHODS: &[&str] = &[
     "delete_tag",
     "delete_field",
     "delete_view",
+    "delete_habit",
     "delete_reminder",
     "decide_proposal",
     "set_agent_policy",
@@ -408,6 +416,31 @@ pub(crate) fn dispatch_ungated(
 
         // agent dispatch (user only; enforced in the service)
         "dispatch_task" => to_json(t.start_run(actor, whole(&p)?)?),
+        "list_habits" => {
+            let today = match opt::<String>(&p, "today")? {
+                Some(d) => Some(
+                    chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d")
+                        .map_err(|_| Error::validation("today must be YYYY-MM-DD"))?,
+                ),
+                None => None,
+            };
+            to_json(t.list_habits(actor, opt(&p, "include_archived")?.unwrap_or(false), today)?)
+        }
+        "create_habit" => to_json(t.create_habit(actor, whole(&p)?)?),
+        "update_habit" => to_json(t.update_habit(actor, req(&p, "id")?, whole(&p)?)?),
+        "delete_habit" => {
+            t.delete_habit(actor, req(&p, "id")?)?;
+            Ok(json!({ "deleted": true }))
+        }
+        "check_habit" => to_json(t.check_habit(
+            actor,
+            req(&p, "id")?,
+            opt::<String>(&p, "day")?.as_deref(),
+            opt(&p, "note")?,
+        )?),
+        "uncheck_habit" => {
+            to_json(t.uncheck_habit(actor, req(&p, "id")?, opt::<String>(&p, "day")?.as_deref())?)
+        }
         "plan_with_agent" => to_json(t.plan_with_agent(actor, whole(&p)?)?),
         "list_runs" => to_json(t.list_runs(actor, &whole(&p)?)?),
         "get_run" => {

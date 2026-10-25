@@ -149,6 +149,9 @@ enum Command {
     /// Manage task dependencies (what blocks what)
     #[command(subcommand)]
     Dep(DepCmd),
+    /// Habits and routines: list, add, check in
+    #[command(subcommand)]
+    Habit(HabitCmd),
     /// Break a goal into dependent steps (atomic). Steps: -s "Title" or -s "Title <- 1,2"
     Plan(PlanArgs),
     /// Manage agent permissions
@@ -386,6 +389,47 @@ enum DepCmd {
     /// `TASK` no longer waits for `BLOCKER`
     #[command(visible_alias = "rm")]
     Remove { task: String, blocker: String },
+}
+
+#[derive(Subcommand)]
+enum HabitCmd {
+    /// Habits with today's status and streaks
+    #[command(visible_alias = "ls")]
+    List {
+        /// Include archived habits
+        #[arg(long)]
+        all: bool,
+    },
+    /// Start tracking a habit (daily unless --days or --times is given)
+    Add {
+        name: String,
+        /// Only on these weekdays, e.g. mon,wed,fri
+        #[arg(long, value_delimiter = ',')]
+        days: Vec<String>,
+        /// This many times a week, on any day
+        #[arg(long)]
+        times: Option<i64>,
+        #[arg(long, short = 'P')]
+        project: Option<String>,
+    },
+    /// Mark a habit done (id or part of its name)
+    Check {
+        habit: String,
+        /// today (default), yesterday or YYYY-MM-DD
+        #[arg(long)]
+        day: Option<String>,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Undo a check-in
+    Uncheck {
+        habit: String,
+        #[arg(long)]
+        day: Option<String>,
+    },
+    /// Stop tracking and delete a habit with its history
+    #[command(visible_alias = "rm")]
+    Remove { habit: String },
 }
 
 #[derive(Args)]
@@ -1485,6 +1529,75 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 ctx.print(&done, |l| output::proposals(l))
             }
         },
+
+        Command::Habit(cmd) => {
+            let call = |method: &str, params: Value| api::dispatch(t, actor, method, params);
+            let find = |q: &str| -> Result<i64> {
+                if let Ok(id) = q.parse::<i64>() {
+                    return Ok(id);
+                }
+                let all = t.list_habits(actor, true, None)?;
+                let hits: Vec<&Habit> = all
+                    .iter()
+                    .filter(|h| h.name.to_lowercase().contains(&q.to_lowercase()))
+                    .collect();
+                match hits.as_slice() {
+                    [h] => Ok(h.id),
+                    [] => Err(Error::not_found(format!("habit '{q}'"))),
+                    many => Err(Error::Conflict(format!(
+                        "'{q}' matches {} habits: {}",
+                        many.len(),
+                        many.iter()
+                            .map(|h| h.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))),
+                }
+            };
+            match cmd {
+                HabitCmd::List { all } => {
+                    let list = t.list_habits(actor, all, None)?;
+                    ctx.print(&list, |l| output::habits(l))
+                }
+                HabitCmd::Add {
+                    name,
+                    days,
+                    times,
+                    project,
+                } => {
+                    let out = call(
+                        "create_habit",
+                        json!({ "name": name, "days": days, "target": times, "project": project }),
+                    )?;
+                    ctx.print(&out, |o| {
+                        output::success(format!("Tracking {}", o["name"].as_str().unwrap_or("")))
+                    })
+                }
+                HabitCmd::Check { habit, day, note } => {
+                    let id = find(&habit)?;
+                    let out = call("check_habit", json!({ "id": id, "day": day, "note": note }))?;
+                    ctx.print(&out, |o| {
+                        output::success(format!(
+                            "{} — streak {}",
+                            o["name"].as_str().unwrap_or(""),
+                            o["streak"]
+                        ))
+                    })
+                }
+                HabitCmd::Uncheck { habit, day } => {
+                    let id = find(&habit)?;
+                    let out = call("uncheck_habit", json!({ "id": id, "day": day }))?;
+                    ctx.print(&out, |o| {
+                        output::success(format!("Unchecked {}", o["name"].as_str().unwrap_or("")))
+                    })
+                }
+                HabitCmd::Remove { habit } => {
+                    let id = find(&habit)?;
+                    let out = call("delete_habit", json!({ "id": id }))?;
+                    ctx.print(&out, |_| output::success("Deleted"))
+                }
+            }
+        }
 
         Command::Dep(cmd) => {
             let (method, a, b) = match &cmd {

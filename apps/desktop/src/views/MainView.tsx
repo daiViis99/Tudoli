@@ -1,3 +1,4 @@
+import { HabitsView, HabitStrip } from "./HabitsView";
 import { ProjectIcon } from "../lib/projectIcon";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
@@ -14,6 +15,7 @@ import {
   List,
   ListTodo,
   Play,
+  Repeat,
   Save,
   ShieldCheck,
   Search,
@@ -49,7 +51,8 @@ interface Spec {
   defaultGroup: GroupBy;
   quickAdd?: { project?: string; tags?: string[]; assignee?: string; due?: string };
   project?: string;
-  special?: "upcoming" | "queue" | "activity" | "review" | "runs";
+  special?: "upcoming" | "queue" | "activity" | "review" | "runs" | "habits";
+  showHabits?: boolean;
   showProject?: boolean;
   view?: SavedView;
 }
@@ -63,7 +66,7 @@ function useSpec(nav: Nav): Spec | null {
     case "inbox":
       return { title: "Inbox", icon: <Inbox size={18} />, filter: { project: "INBOX" }, layouts: ALL, defaultLayout: "list", defaultGroup: "none", quickAdd: { project: "INBOX" }, project: "INBOX" };
     case "today":
-      return { title: "Today", subtitle: "Due today and overdue", icon: <Star size={18} />, filter: { due_before: "today", sort: "due" }, layouts: ["list", "kanban"], defaultLayout: "list", defaultGroup: "none", quickAdd: { due: "today" }, showProject: true };
+      return { title: "Today", subtitle: "Due today and overdue", icon: <Star size={18} />, filter: { due_before: "today", sort: "due" }, layouts: ["list", "kanban"], defaultLayout: "list", defaultGroup: "none", quickAdd: { due: "today" }, showProject: true, showHabits: true };
     case "upcoming":
       return { title: "Upcoming", subtitle: "Next 14 days", icon: <CalendarRange size={18} />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "due", special: "upcoming", showProject: true };
     case "all":
@@ -72,6 +75,8 @@ function useSpec(nav: Nav): Spec | null {
       return { title: "Calendar", icon: <CalendarDays size={18} />, filter: {}, layouts: ["calendar"], defaultLayout: "calendar", defaultGroup: "none", showProject: true };
     case "queue":
       return { title: "Agent queue", subtitle: "Work handed to AI agents", icon: <Bot size={18} className="text-agent" />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "queue", quickAdd: { assignee: "agent:*" } };
+    case "habits":
+      return { title: "Habits", subtitle: "Routines and streaks", icon: <Repeat size={18} className="text-success" />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "habits" };
     case "runs":
       return { title: "Agent runs", subtitle: "Agents Tudoli started on your tasks", icon: <Play size={18} className="text-info" />, filter: {}, layouts: ["list"], defaultLayout: "list", defaultGroup: "none", special: "runs" };
     case "review":
@@ -270,7 +275,7 @@ export function MainView() {
         </div>
       </header>
 
-      {spec.special !== "activity" && spec.special !== "review" && spec.special !== "runs" && <QuickAdd defaults={spec.quickAdd ?? {}} />}
+      {spec.special !== "activity" && spec.special !== "review" && spec.special !== "runs" && spec.special !== "habits" && <QuickAdd defaults={spec.quickAdd ?? {}} />}
 
       <div
         className={cn("min-h-0 flex-1", layout === "list" || spec.special ? "overflow-y-auto" : "overflow-hidden")}
@@ -284,6 +289,8 @@ export function MainView() {
         {spec.special === "activity" && <ActivityView />}
         {spec.special === "review" && <ReviewInboxView />}
         {spec.special === "runs" && <RunsView />}
+        {spec.special === "habits" && <HabitsView />}
+        {spec.showHabits && <HabitStrip />}
         {spec.special === "upcoming" && <UpcomingView project={spec.project} />}
         {!spec.special && !error && (
           <>

@@ -3,8 +3,8 @@
 use chrono::{DateTime, Datelike, Local, Utc};
 use owo_colors::{OwoColorize, Stream, Style};
 use tudoli_core::{
-    AgendaDay, Agent, Event, Priority, Project, ProjectContext, Proposal, ProposalKind,
-    ProposalStatus, Run, RunStatus, StatusCategory, Task, TaskDetail,
+    AgendaDay, Agent, Cadence, Event, Habit, Priority, Project, ProjectContext, Proposal,
+    ProposalKind, ProposalStatus, Run, RunStatus, StatusCategory, Task, TaskDetail,
 };
 
 fn paint(text: impl std::fmt::Display, style: Style) -> String {
@@ -482,4 +482,38 @@ pub fn context(c: &ProjectContext) {
 
 pub fn success(msg: impl std::fmt::Display) {
     println!("{} {msg}", paint("✓", Style::new().green()));
+}
+
+pub fn habits(list: &[Habit]) {
+    if list.is_empty() {
+        println!("No habits yet. Add one: tudoli habit add \"Run\" --times 3");
+        return;
+    }
+    for h in list {
+        let mark = if h.done_today {
+            "●"
+        } else if h.due_today {
+            "○"
+        } else {
+            "·"
+        };
+        let dots: String = h
+            .recent
+            .iter()
+            .map(|d| match (d.done, d.scheduled) {
+                (true, _) => '■',
+                (false, true) => '□',
+                (false, false) => ' ',
+            })
+            .collect();
+        let rhythm = match h.cadence {
+            Cadence::Daily => "daily".to_string(),
+            Cadence::Days => h.days.join(","),
+            Cadence::Weekly => format!("{}/{} this week", h.week_count, h.target),
+        };
+        println!(
+            "{mark} {:<3} {:<28} streak {:<3} {rhythm:<16} {dots}",
+            h.id, h.name, h.streak
+        );
+    }
 }

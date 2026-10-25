@@ -425,3 +425,32 @@ export interface ProjectTemplate {
   fields: string[];
   starters: string[];
 }
+
+export type Cadence = "daily" | "days" | "weekly";
+
+export interface HabitDay {
+  day: string;
+  done: boolean;
+  scheduled: boolean;
+}
+
+export interface Habit {
+  id: number;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  project: string | null;
+  cadence: Cadence;
+  days: string[];
+  target: number;
+  start_date: string;
+  archived: boolean;
+  today: string;
+  done_today: boolean;
+  due_today: boolean;
+  streak: number;
+  best_streak: number;
+  week_count: number;
+  total: number;
+  recent: HabitDay[];
+}

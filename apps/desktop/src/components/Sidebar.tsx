@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Hash,
+  Repeat,
   Inbox,
   Play,
   ShieldCheck,
@@ -18,7 +19,7 @@ import {
   Sun,
   CalendarRange,
 } from "lucide-react";
-import { useProjects, useProposals, useRuns, useTags, useTasks, useViews } from "../api/hooks";
+import { useHabits, useProjects, useProposals, useRuns, useTags, useTasks, useViews } from "../api/hooks";
 import { isTauri } from "../api/client";
 import { usePrefs } from "../store/prefs";
 import { navKey, useUi, type Nav } from "../store/ui";
@@ -73,6 +74,8 @@ export function Sidebar() {
   const { data: queue = [] } = useTasks({ assignee: "agent:*", blocked: false });
   const { data: pendingReviews = [] } = useProposals("pending");
   const { data: runs = [] } = useRuns();
+  const { data: habits = [] } = useHabits();
+  const habitsDue = habits.filter((h) => h.due_today).length;
   const runningRuns = runs.filter((r) => r.status === "running").length;
   const openSettings = useUi((s) => s.openSettings);
   const appearance = usePrefs((s) => s.appearance);
@@ -94,6 +97,7 @@ export function Sidebar() {
           <Item nav={{ kind: "inbox" }} icon={<Inbox size={15} />} label="Inbox" count={inbox?.open_tasks} />
           <Item nav={{ kind: "today" }} icon={<Star size={15} />} label="Today" count={today.length} />
           <Item nav={{ kind: "upcoming" }} icon={<CalendarRange size={15} />} label="Upcoming" />
+          <Item nav={{ kind: "habits" }} icon={<Repeat size={15} />} label="Habits" count={habitsDue || undefined} />
           <Item nav={{ kind: "calendar" }} icon={<CalendarDays size={15} />} label="Calendar" />
           <Item nav={{ kind: "all" }} icon={<ListTodo size={15} />} label="All tasks" />
         </div>

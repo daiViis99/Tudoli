@@ -127,7 +127,7 @@ fn extra_tools() -> Vec<Tool> {
             "navigate",
             "ui:navigate",
             "Navigate",
-            "Open a view in the app. `view` is one of: inbox, today, upcoming, calendar, all, queue (agent queue), review (review inbox), runs (agent runs), activity, project:<KEY>, tag:<name>.",
+            "Open a view in the app. `view` is one of: inbox, today, upcoming, calendar, all, queue (agent queue), habits, review (review inbox), runs (agent runs), activity, project:<KEY>, tag:<name>.",
             || json!({ "type": "object", "properties": { "view": s("View to open, e.g. today, calendar, project:WEB") }, "required": ["view"] }),
             false,
         ),

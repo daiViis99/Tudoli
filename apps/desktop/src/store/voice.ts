@@ -47,6 +47,7 @@ function parseNav(view: string): Nav | null {
     queue: { kind: "queue" },
     review: { kind: "review" },
     runs: { kind: "runs" },
+    habits: { kind: "habits" },
     activity: { kind: "activity" },
   };
   if (simple[v]) return simple[v];

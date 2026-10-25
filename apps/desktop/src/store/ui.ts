@@ -12,6 +12,7 @@ export type Nav =
   | { kind: "activity" }
   | { kind: "review" }
   | { kind: "runs" }
+  | { kind: "habits" }
   | { kind: "project"; key: string }
   | { kind: "tag"; name: string }
   | { kind: "view"; id: number };

@@ -4,6 +4,7 @@
 
 mod agents;
 mod deps;
+mod habits;
 mod misc;
 mod projects;
 mod review;

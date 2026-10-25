@@ -1136,3 +1136,108 @@ pub struct PlanStarted {
     pub task: Task,
     pub run: Run,
 }
+
+// ---------------------------------------------------------------- habits
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Cadence {
+    /// Every day.
+    #[default]
+    Daily,
+    /// Only on the listed weekdays.
+    Days,
+    /// `target` times per week, on any day.
+    Weekly,
+}
+
+impl Cadence {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cadence::Daily => "daily",
+            Cadence::Days => "days",
+            Cadence::Weekly => "weekly",
+        }
+    }
+}
+
+impl FromStr for Cadence {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "daily" | "day" | "every day" => Ok(Cadence::Daily),
+            "days" | "weekdays" | "custom" => Ok(Cadence::Days),
+            "weekly" | "week" => Ok(Cadence::Weekly),
+            other => Err(Error::validation(format!(
+                "unknown cadence '{other}' (daily, days or weekly)"
+            ))),
+        }
+    }
+}
+
+/// One day of a habit's recent history.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HabitDay {
+    /// `YYYY-MM-DD`
+    pub day: String,
+    pub done: bool,
+    /// False on days the habit does not apply to (other weekdays, before the start).
+    pub scheduled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Habit {
+    pub id: i64,
+    pub name: String,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    /// Key of the project it belongs to, if any.
+    pub project: Option<String>,
+    pub cadence: Cadence,
+    /// Weekdays (`mon`..`sun`) for the `days` cadence.
+    pub days: Vec<String>,
+    /// Times per week for the `weekly` cadence.
+    pub target: i64,
+    pub start_date: String,
+    pub archived: bool,
+    // ----- computed for the day the list was requested for
+    pub today: String,
+    pub done_today: bool,
+    /// Still to do today (scheduled today and not done, or weekly target not reached).
+    pub due_today: bool,
+    /// Current streak: days (daily/days) or weeks (weekly) in a row.
+    pub streak: i64,
+    pub best_streak: i64,
+    /// Check-ins this week (Monday to Sunday).
+    pub week_count: i64,
+    /// Total check-ins.
+    pub total: i64,
+    /// The last 14 days, oldest first.
+    pub recent: Vec<HabitDay>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewHabit {
+    pub name: String,
+    pub cadence: Option<Cadence>,
+    /// `mon`..`sun` (implies the `days` cadence when `cadence` is omitted).
+    pub days: Vec<String>,
+    /// Times per week (implies the `weekly` cadence when `cadence` is omitted).
+    pub target: Option<i64>,
+    pub project: Option<String>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HabitPatch {
+    pub name: Option<String>,
+    pub cadence: Option<Cadence>,
+    pub days: Option<Vec<String>>,
+    pub target: Option<i64>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub archived: Option<bool>,
+}

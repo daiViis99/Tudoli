@@ -9,6 +9,7 @@ import type {
   FieldDef,
   NewTask,
   Project,
+  Habit,
   ProjectTemplate,
   Run,
   Proposal,
@@ -166,3 +167,11 @@ export function useToggleDone() {
 
 export const useProjectTemplates = () =>
   useQuery({ queryKey: ["tudoli", "project-templates"], queryFn: () => call<ProjectTemplate[]>("list_project_templates"), staleTime: Infinity });
+
+export const useHabits = (includeArchived = false) =>
+  useQuery({
+    queryKey: ["tudoli", "habits", includeArchived],
+    queryFn: () => call<Habit[]>("list_habits", { include_archived: includeArchived }),
+    // the "today" of a habit changes at midnight
+    refetchInterval: 5 * 60 * 1000,
+  });
