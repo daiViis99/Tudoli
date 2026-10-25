@@ -26,6 +26,8 @@ pub struct VoiceConfig {
     pub tts_model: String,
     /// Speaking speed, 0.5-2.0 (1 = normal).
     pub tts_rate: f64,
+    /// Playback volume of spoken replies, 0.0-1.0.
+    pub tts_volume: f64,
     /// Hold-to-talk chord while the app is focused.
     pub ptt_key: String,
     /// Hold-to-talk shortcut that works from any app (Tauri syntax).
@@ -45,6 +47,7 @@ impl Default for VoiceConfig {
             tts_voice: String::new(),
             tts_model: "gpt-4o-mini-tts".into(),
             tts_rate: 1.0,
+            tts_volume: 1.0,
             ptt_key: "ctrl+space".into(),
             global_shortcut: "CommandOrControl+Shift+F9".into(),
         }

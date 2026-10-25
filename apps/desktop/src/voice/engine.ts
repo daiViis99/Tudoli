@@ -60,7 +60,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 
 export const OPENAI_VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"];
 
-type SpeechConfig = Pick<VoiceConfig, "language" | "tts_engine" | "tts_voice" | "tts_rate">;
+type SpeechConfig = Pick<VoiceConfig, "language" | "tts_engine" | "tts_voice" | "tts_rate" | "tts_volume">;
 
 /** System voices the webview offers (they load asynchronously on some platforms). */
 export function systemVoices(): Promise<SpeechSynthesisVoice[]> {
@@ -74,6 +74,8 @@ export function systemVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+const clampVolume = (v: number | undefined) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1);
+
 let player: HTMLAudioElement | null = null;
 let speakToken = 0;
 
@@ -84,6 +86,7 @@ function speakSystem(text: string, cfg: SpeechConfig): void {
   const want = (cfg.language || navigator.language || "en").toLowerCase();
   u.lang = want;
   u.rate = Math.min(2, Math.max(0.5, cfg.tts_rate || 1));
+  u.volume = clampVolume(cfg.tts_volume);
   const voices = speechSynthesis.getVoices();
   const voice = voices.find((v) => v.name === cfg.tts_voice) ?? voices.find((v) => v.lang.toLowerCase().startsWith(want.slice(0, 2)));
   if (voice) {
@@ -103,6 +106,7 @@ export async function speak(text: string, cfg: SpeechConfig): Promise<void> {
       const r = await call<{ audio_b64: string; mime: string }>("voice_speak", { text });
       if (token !== speakToken) return;
       player = new Audio(`data:${r.mime};base64,${r.audio_b64}`);
+      player.volume = clampVolume(cfg.tts_volume);
       await player.play();
       return;
     } catch {

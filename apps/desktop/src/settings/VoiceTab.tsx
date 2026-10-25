@@ -171,6 +171,11 @@ export function VoiceTab() {
               <Input id="v-tts-model" value={cfg.tts_model} onChange={(e) => void saveVoiceConfig({ tts_model: e.target.value })} className="w-72 font-mono" />
             </>
           )}
+          <label htmlFor="v-volume">Volume</label>
+          <div className="flex items-center gap-3">
+            <input id="v-volume" type="range" min={0} max={1} step={0.05} value={cfg.tts_volume} onChange={(e) => void saveVoiceConfig({ tts_volume: Number(e.target.value) })} className="w-44 accent-[var(--accent)]" />
+            <span className="w-10 font-mono text-[12px] text-muted">{Math.round(cfg.tts_volume * 100)}%</span>
+          </div>
           <label htmlFor="v-rate">Speed</label>
           <div className="flex items-center gap-3">
             <input id="v-rate" type="range" min={0.5} max={2} step={0.05} value={cfg.tts_rate} onChange={(e) => void saveVoiceConfig({ tts_rate: Number(e.target.value) })} className="w-44 accent-[var(--accent)]" />

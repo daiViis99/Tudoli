@@ -350,6 +350,7 @@ export interface VoiceConfig {
   tts_voice: string;
   tts_model: string;
   tts_rate: number;
+  tts_volume: number;
   ptt_key: string;
   global_shortcut: string;
 }
@@ -365,6 +366,7 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   tts_voice: "",
   tts_model: "gpt-4o-mini-tts",
   tts_rate: 1,
+  tts_volume: 1,
   ptt_key: "ctrl+space",
   global_shortcut: "CommandOrControl+Shift+F9",
 };
