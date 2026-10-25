@@ -79,7 +79,8 @@ export function PlanDialog() {
   if (!open) return null;
   const defaultProject = project || (nav.kind === "project" ? nav.key : "INBOX");
   const names = [...new Set(["claude", "codex", ...agents.map((a) => a.name)])];
-  const hasRepo = projects.find((p) => p.key === defaultProject)?.repo_path;
+  const proj = projects.find((p) => p.key === defaultProject);
+  const hasRepo = proj?.repo_path;
 
   const close = () => {
     setOpen(false);
@@ -141,7 +142,7 @@ export function PlanDialog() {
           {hasRepo ? (
             <RepoPreview project={defaultProject} />
           ) : (
-            <p className="text-[12.5px] text-muted">This project has no repository folder linked, so the agent will plan from the goal alone. Link a folder in Settings → Projects to let it read your code.</p>
+            <p className="text-[12.5px] text-muted">{proj && proj.kind !== "code" ? "This is a personal project, so the agent plans from your goal alone — no files involved." : "This project has no repository folder linked, so the agent will plan from the goal alone. Link a folder in Settings → Projects to let it read your code."}</p>
           )}
           <p className="text-[12px] text-muted">
             The agent explores the repository, creates the steps with their dependencies in Tudoli and leaves a note. You get a summary when it is done — it never changes your files while planning.

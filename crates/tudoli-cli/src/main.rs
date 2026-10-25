@@ -195,7 +195,12 @@ enum ProjectCmd {
         color: Option<String>,
         #[arg(long, short = 'd')]
         description: Option<String>,
+        /// Start from a template (see `tudoli project templates`): personal, home, health, …
+        #[arg(long, short = 't')]
+        template: Option<String>,
     },
+    /// List the project templates
+    Templates,
     /// Show a project
     Show { project: String },
     /// Edit a project
@@ -813,10 +818,11 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 repo,
                 color,
                 description,
+                template,
             } => {
                 if ctx.gate(
                     "create_project",
-                    json!({ "name": name, "key": key, "repo_path": repo, "color": color, "description": description }),
+                    json!({ "name": name, "key": key, "repo_path": repo, "color": color, "description": description, "template": template }),
                 )? {
                     return Ok(());
                 }
@@ -829,10 +835,19 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                         color,
                         description,
                         icon: None,
+                        template,
                     },
                 )?;
                 ctx.print(&p, |p| {
                     output::success(format!("Created project {} ({})", p.name, p.key))
+                })
+            }
+            ProjectCmd::Templates => {
+                let list = templates::list();
+                ctx.print(&list, |l| {
+                    for t in l {
+                        println!("{:<10} {} — {}", t.id, t.name, t.description);
+                    }
                 })
             }
             ProjectCmd::Show { project } => {

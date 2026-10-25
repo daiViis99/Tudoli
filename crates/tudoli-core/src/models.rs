@@ -161,6 +161,8 @@ pub struct Project {
     pub key: String,
     pub description: Option<String>,
     pub repo_path: Option<String>,
+    /// Id of the template the project was made from (`code`, `personal`, `home`, …).
+    pub kind: String,
     pub color: Option<String>,
     pub icon: Option<String>,
     pub archived: bool,
@@ -184,6 +186,9 @@ pub struct NewProject {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Template id (see `list_project_templates`): adds its statuses, fields and starter tasks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

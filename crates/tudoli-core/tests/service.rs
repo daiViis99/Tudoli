@@ -781,3 +781,67 @@ fn file_database_is_shared_between_connections() {
     assert_eq!(seen.len(), 1);
     assert_eq!(a.last_seq().unwrap(), b.last_seq().unwrap());
 }
+
+#[test]
+fn project_templates_add_statuses_fields_and_starter_tasks() {
+    let t = Tudoli::open_in_memory().unwrap();
+    let p = t
+        .create_project(
+            &Actor::User,
+            NewProject {
+                name: "Home".into(),
+                template: Some("home".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(p.kind, "home");
+    assert!(p.repo_path.is_none());
+    assert_eq!(p.icon.as_deref(), Some("home"));
+    let statuses = t.list_statuses(Some(p.id)).unwrap();
+    assert!(statuses.iter().any(|s| s.name == "Waiting"));
+    let fields = t.list_field_defs(Some(p.id)).unwrap();
+    assert!(fields.iter().any(|f| f.name == "Room"));
+    let tasks = t
+        .list_tasks(
+            &Actor::User,
+            &TaskFilter {
+                project: Some(p.key.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(tasks.len() >= 3);
+    assert!(tasks
+        .iter()
+        .any(|x| x.title == "Take out the bins" && x.recurrence.is_some() && x.due_at.is_some()));
+    // other projects are untouched, and a plain project stays a code project
+    let plain = t
+        .create_project(
+            &Actor::User,
+            NewProject {
+                name: "Plain".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(plain.kind, "code");
+    assert!(t
+        .list_statuses(Some(plain.id))
+        .unwrap()
+        .iter()
+        .all(|s| s.name != "Waiting"));
+    // unknown templates are rejected without creating anything
+    let err = t
+        .create_project(
+            &Actor::User,
+            NewProject {
+                name: "X".into(),
+                template: Some("nope".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code(), "not_found");
+    assert!(templates::list().len() >= 7);
+}

@@ -17,6 +17,8 @@ export interface Project {
   key: string;
   description: string | null;
   repo_path: string | null;
+  /** Template the project came from: code, personal, home, health, finance, travel, learning, shopping. */
+  kind: string;
   color: string | null;
   icon: string | null;
   archived: boolean;
@@ -410,4 +412,16 @@ export interface RepoContext {
 export interface PlanStarted {
   task: Task;
   run: Run;
+}
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  repo: boolean;
+  statuses: string[];
+  fields: string[];
+  starters: string[];
 }

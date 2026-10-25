@@ -41,6 +41,8 @@ interface UiState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  newProjectOpen: boolean;
+  setNewProjectOpen: (open: boolean) => void;
   planOpen: boolean;
   setPlanOpen: (open: boolean) => void;
   quickAddFocus: number;
@@ -93,6 +95,8 @@ export const useUi = create<UiState>()(
       paletteOpen: false,
       settingsOpen: false,
       settingsTab: "appearance",
+      newProjectOpen: false,
+      setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
       planOpen: false,
       setPlanOpen: (planOpen) => set({ planOpen }),
       quickAddFocus: 0,

@@ -1,3 +1,4 @@
+import { ProjectIcon } from "../lib/projectIcon";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   Activity,
@@ -7,7 +8,6 @@ import {
   Columns3,
   Eye,
   EyeOff,
-  FolderGit2,
   Hash,
   Inbox,
   Layers,
@@ -84,7 +84,7 @@ function useSpec(nav: Nav): Spec | null {
       return {
         title: p.name,
         subtitle: p.repo_path ?? p.description ?? undefined,
-        icon: p.repo_path ? <FolderGit2 size={18} style={{ color: p.color ?? undefined }} /> : <span className="h-3 w-3 rounded" style={{ background: p.color ?? "var(--muted)" }} />,
+        icon: <ProjectIcon project={p} size={18} />,
         filter: { project: p.key },
         layouts: ALL,
         defaultLayout: "list",

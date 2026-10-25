@@ -9,6 +9,7 @@ import type {
   FieldDef,
   NewTask,
   Project,
+  ProjectTemplate,
   Run,
   Proposal,
   ProposalStatus,
@@ -162,3 +163,6 @@ export function useToggleDone() {
       ? reopen.mutate({ ref: task.ref })
       : complete.mutate({ ref: task.ref });
 }
+
+export const useProjectTemplates = () =>
+  useQuery({ queryKey: ["tudoli", "project-templates"], queryFn: () => call<ProjectTemplate[]>("list_project_templates"), staleTime: Infinity });

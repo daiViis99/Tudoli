@@ -203,23 +203,32 @@ impl Tudoli {
             )));
         }
         let project = self.project_by_id(task.project_id)?;
-        let repo = project
-            .repo_path
-            .as_deref()
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                Error::validation(format!(
-                    "project {} has no repository path — link one in Settings → Projects or run `tudoli init` in the repo",
-                    project.key
-                ))
-            })?;
+        let planning = req.purpose == RunPurpose::Plan;
+        // Life-area projects have no repository: a planning agent works in an empty scratch folder.
+        let scratch = planning && project.repo_path.is_none();
+        let repo = if scratch {
+            let dir = self.data_dir().join("scratch").join(&project.key);
+            std::fs::create_dir_all(&dir)?;
+            dir
+        } else {
+            project
+                .repo_path
+                .as_deref()
+                .map(PathBuf::from)
+                .ok_or_else(|| {
+                    Error::validation(format!(
+                        "project {} has no repository path — link one in Settings → Projects or run `tudoli init` in the repo",
+                        project.key
+                    ))
+                })?
+        };
         if !repo.is_dir() {
             return Err(Error::validation(format!(
                 "repository folder {} does not exist",
                 repo.display()
             )));
         }
-        let use_worktree = req.worktree.unwrap_or(true);
+        let use_worktree = req.worktree.unwrap_or(true) && !scratch;
         if use_worktree && !runner::is_git_repo(&repo) {
             return Err(Error::validation(format!(
                 "{} is not a git repository — dispatch without a worktree or run `git init` first",
@@ -244,7 +253,6 @@ impl Tudoli {
             )));
         }
 
-        let planning = req.purpose == RunPurpose::Plan;
         let agent_actor = Actor::Agent(agent.clone());
         // Planning agents don't take the task (they only add steps under it).
         if !planning {
@@ -291,8 +299,15 @@ impl Tudoli {
             std::fs::write(&log, "")?;
             let detail = self.get_task(&Actor::User, &task.reference)?;
             let prompt = if planning {
-                let ctx = crate::repo::scan(&repo)?;
-                build_plan_prompt(&detail, &agent, &ctx.to_prompt(150))
+                let ctx = if scratch {
+                    format!(
+                        "This is a personal, non-code project ({}): there is no repository. Plan from the goal and the project description alone; the steps are real-life actions, not programming work.",
+                        project.name
+                    )
+                } else {
+                    crate::repo::scan(&repo)?.to_prompt(150)
+                };
+                build_plan_prompt(&detail, &agent, &ctx, !scratch)
             } else {
                 build_prompt(&detail, &agent)
             };
@@ -561,7 +576,7 @@ fn spawn_run(db_path: PathBuf, id: i64) -> Result<()> {
 }
 
 /// Prompt for a planning run: explore, plan into Tudoli, summarize — never implement.
-fn build_plan_prompt(d: &TaskDetail, agent: &str, repo_context: &str) -> String {
+fn build_plan_prompt(d: &TaskDetail, agent: &str, repo_context: &str, has_repo: bool) -> String {
     let t = &d.task;
     let mut p = format!(
         "You are the agent `{agent}`. Your job is to PLAN a goal for the user's Tudoli task list — not to implement it.\n\n# Goal {}: {}\n\n",
@@ -572,8 +587,8 @@ fn build_plan_prompt(d: &TaskDetail, agent: &str, repo_context: &str) -> String 
     }
     p.push_str(&format!(
         "## What to do\n\
-1. Explore the repository you are in (structure and key documents are below; open the files that matter). Do NOT modify any file.\n\
-2. Break the goal into concrete steps (usually 3-12). Each step must be doable in one working session by a developer or an AI coding agent and have a clear definition of done in its description; name the files or modules involved.\n\
+1. {explore}\n\
+2. Break the goal into concrete steps (usually 3-12). Each step must be {unit} and have a clear definition of done in its description.\n\
 3. Use `depends_on` (zero-based indexes of steps that must finish first) only where order really matters, so independent steps can run in parallel.\n\
 4. Put the plan into Tudoli with ONE command, JSON on standard input:\n\n\
 ```\ntudoli plan --into {r} --assign agent --file - <<'JSON'\n{{\"steps\": [\n  {{\"title\": \"Short imperative title\", \"description\": \"What to do and how we know it is done\", \"depends_on\": [], \"priority\": \"medium\", \"estimate_min\": 60}},\n  {{\"title\": \"Next step\", \"description\": \"…\", \"depends_on\": [0]}}\n]}}\nJSON\n```\n\
@@ -581,7 +596,17 @@ fn build_plan_prompt(d: &TaskDetail, agent: &str, repo_context: &str) -> String 
 5. Then leave a short summary for the user: `tudoli comment {r} \"…\"` — the approach, the order, the main risks or open questions (3-6 sentences, plain text).\n\
 Do not run `tudoli done` and do not create the plan twice. If a command answers `pending_review`, the plan waits for the user's approval — do not retry. `TUDOLI_AGENT` is set and `tudoli` is on your PATH.\n\n\
 ## Repository overview\n{repo_context}\n",
-        r = t.reference
+        r = t.reference,
+        unit = if has_repo {
+            "doable in one working session by a developer or an AI coding agent; name the files or modules involved"
+        } else {
+            "one concrete real-life action that fits in a single sitting"
+        },
+        explore = if has_repo {
+            "Explore the repository you are in (structure and key documents are below; open the files that matter). Do NOT modify any file."
+        } else {
+            "Think through the goal; there is no repository and nothing to modify. Do not ask questions — make sensible assumptions and mention them in your note."
+        }
     ));
     p
 }

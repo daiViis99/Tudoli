@@ -60,6 +60,7 @@ pub const METHODS: &[&str] = &[
     "info",
     "list_projects",
     "get_project",
+    "list_project_templates",
     "create_project",
     "update_project",
     "delete_project",
@@ -131,6 +132,7 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "info",
     "list_projects",
     "get_project",
+    "list_project_templates",
     "project_for_path",
     "get_repo_context",
     "read_repo_file",
@@ -215,6 +217,7 @@ pub(crate) fn dispatch_ungated(
             to_json(t.list_projects(actor, opt(&p, "include_archived")?.unwrap_or(false))?)
         }
         "get_project" => to_json(t.get_project(actor, &req::<String>(&p, "project")?)?),
+        "list_project_templates" => to_json(crate::templates::list()),
         "create_project" => to_json(t.create_project(actor, whole(&p)?)?),
         "update_project" => {
             to_json(t.update_project(actor, &req::<String>(&p, "project")?, whole(&p)?)?)

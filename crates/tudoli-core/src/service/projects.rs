@@ -11,6 +11,7 @@ use crate::models::{
     Actor, Capability, NewProject, NewStatus, Project, ProjectPatch, Status, StatusCategory,
     StatusPatch,
 };
+use crate::{FieldKind, NewFieldDef, NewTask};
 
 const PROJECT_SELECT: &str = "
     SELECT p.*,
@@ -25,6 +26,7 @@ fn project_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         key: row.get("key")?,
         description: row.get("description")?,
         repo_path: row.get("repo_path")?,
+        kind: row.get("kind")?,
         color: row.get("color")?,
         icon: row.get("icon")?,
         archived: row.get("archived")?,
@@ -240,6 +242,14 @@ impl Tudoli {
             }
             None => self.unique_key(&derive_key(&name))?,
         };
+        let template = match clean_opt(input.template.clone()) {
+            Some(id) => Some(crate::templates::find(&id).ok_or_else(|| {
+                Error::not_found(format!(
+                    "project template '{id}' (see list_project_templates)"
+                ))
+            })?),
+            None => None,
+        };
         let repo_path = clean_opt(input.repo_path).map(|p| canonical(&p));
         if let Some(repo) = &repo_path {
             let taken: Option<String> = self
@@ -264,20 +274,24 @@ impl Tudoli {
                 |r| r.get(0),
             )?;
             self.conn.execute(
-                "INSERT INTO projects (name, key, description, repo_path, color, icon, position, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+                "INSERT INTO projects (name, key, description, repo_path, kind, color, icon, position, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
                 params![
                     name,
                     key,
-                    clean_opt(input.description),
+                    clean_opt(input.description).or(template.map(|t| t.description.to_string())),
                     repo_path,
-                    clean_opt(input.color),
-                    clean_opt(input.icon),
+                    template.map_or("code", |t| t.id),
+                    clean_opt(input.color).or(template.map(|t| t.color.to_string())),
+                    clean_opt(input.icon).or(template.map(|t| t.icon.to_string())),
                     position,
                     now
                 ],
             )?;
             let id = self.conn.last_insert_rowid();
+            if let Some(tpl) = template {
+                self.apply_template(actor, id, &key, tpl)?;
+            }
             self.emit(
                 actor,
                 "project.created",
@@ -288,6 +302,51 @@ impl Tudoli {
             )?;
             self.project_by_id(id)
         })
+    }
+
+    /// Add a template's statuses, fields and starter tasks to a freshly created project.
+    fn apply_template(
+        &self,
+        actor: &Actor,
+        project_id: i64,
+        key: &str,
+        tpl: &crate::templates::Template,
+    ) -> Result<()> {
+        for (name, category, color) in tpl.statuses {
+            self.create_status(
+                actor,
+                NewStatus {
+                    name: (*name).into(),
+                    category: category.parse().unwrap_or(StatusCategory::Todo),
+                    project_id: Some(project_id),
+                    color: Some((*color).into()),
+                },
+            )?;
+        }
+        for (name, kind, options) in tpl.fields {
+            self.create_field_def(
+                actor,
+                NewFieldDef {
+                    name: (*name).into(),
+                    kind: kind.parse().unwrap_or(FieldKind::Text),
+                    project_id: Some(project_id),
+                    options: options.iter().map(|o| (*o).to_string()).collect(),
+                },
+            )?;
+        }
+        for st in tpl.starters {
+            self.create_task(
+                actor,
+                NewTask {
+                    title: st.title.into(),
+                    project: Some(key.into()),
+                    due: st.due.map(str::to_string),
+                    recurrence: st.recurrence.map(str::to_string),
+                    ..Default::default()
+                },
+            )?;
+        }
+        Ok(())
     }
 
     fn unique_key(&self, base: &str) -> Result<String> {

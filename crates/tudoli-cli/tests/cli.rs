@@ -559,3 +559,53 @@ fn an_agent_plans_a_goal_after_reading_the_repository() {
     );
     assert!(prompt.contains("src/main.rs"), "repo files are listed");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_agent_can_plan_a_personal_project_without_a_repository() {
+    let env = Env::new();
+    let script = env.dir.path().join("planner.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\ncat > \"$TUDOLI_DB.prompt\"\n\
+         tudoli plan --into \"$1\" --file - <<'JSON'\n\
+         {\"steps\":[{\"title\":\"Pick dates\"},{\"title\":\"Book flights\",\"depends_on\":[0]}]}\nJSON\n\
+         tudoli comment \"$1\" \"Dates first.\"\n",
+    )
+    .unwrap();
+    let ok = |args: &[&str]| {
+        let out = env.cmd(None).arg("--json").args(args).output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null)
+    };
+    let p = ok(&[
+        "project",
+        "add",
+        "Rome trip",
+        "--key",
+        "ROME",
+        "--template",
+        "travel",
+    ]);
+    assert_eq!(p["kind"], "travel");
+    let cmd = format!("sh {} {{ref}}", script.display());
+    ok(&[
+        "--project",
+        "ROME",
+        "plan",
+        "Plan the trip",
+        "--with",
+        "planner",
+        "--command",
+        &cmd,
+    ]);
+    let goal = ok(&["show", "ROME-4"]);
+    assert_eq!(goal["subtasks"].as_array().unwrap().len(), 2, "{goal}");
+    let prompt = std::fs::read_to_string(env.dir.path().join("t.db.prompt")).unwrap();
+    assert!(prompt.contains("no repository"), "{prompt}");
+}

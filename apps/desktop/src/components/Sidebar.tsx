@@ -5,7 +5,6 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronRight,
-  FolderGit2,
   Hash,
   Inbox,
   Play,
@@ -19,15 +18,13 @@ import {
   Sun,
   CalendarRange,
 } from "lucide-react";
-import { call } from "../api/client";
 import { useProjects, useProposals, useRuns, useTags, useTasks, useViews } from "../api/hooks";
 import { isTauri } from "../api/client";
 import { usePrefs } from "../store/prefs";
-import { toast } from "../store/toast";
 import { navKey, useUi, type Nav } from "../store/ui";
-import { cn, errorMessage } from "../lib/format";
+import { cn } from "../lib/format";
 import { activeTheme } from "../theme/themes";
-import { queryClient } from "../lib/queryClient";
+import { ProjectIcon } from "../lib/projectIcon";
 import { isMac } from "../keys/keymap";
 import { IconButton } from "./ui";
 
@@ -77,30 +74,14 @@ export function Sidebar() {
   const { data: pendingReviews = [] } = useProposals("pending");
   const { data: runs = [] } = useRuns();
   const runningRuns = runs.filter((r) => r.status === "running").length;
-  const setNav = useUi((s) => s.setNav);
   const openSettings = useUi((s) => s.openSettings);
   const appearance = usePrefs((s) => s.appearance);
   const setAppearance = usePrefs((s) => s.setAppearance);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
+  const setNewProjectOpen = useUi((st) => st.setNewProjectOpen);
 
   const inbox = projects.find((p) => p.key === "INBOX");
   const others = projects.filter((p) => p.key !== "INBOX");
   const dark = activeTheme(appearance).dark;
-
-  const createProject = async () => {
-    const n = name.trim();
-    setCreating(false);
-    setName("");
-    if (!n) return;
-    try {
-      const p = await call<{ key: string }>("create_project", { name: n });
-      await queryClient.invalidateQueries({ queryKey: ["tudoli"] });
-      setNav({ kind: "project", key: p.key });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
 
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-surface/60">
@@ -126,7 +107,7 @@ export function Sidebar() {
         <Group
           title="Projects"
           action={
-            <IconButton label="New project" className="h-5 w-5" onClick={() => setCreating(true)}>
+            <IconButton label="New project" className="h-5 w-5" onClick={() => setNewProjectOpen(true)}>
               <Plus size={13} />
             </IconButton>
           }
@@ -135,34 +116,16 @@ export function Sidebar() {
             <Item
               key={p.id}
               nav={{ kind: "project", key: p.key }}
-              icon={p.repo_path ? <FolderGit2 size={15} /> : <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: p.color ?? "var(--muted)" }} />}
+              icon={<ProjectIcon project={p} />}
               accent={p.color ?? undefined}
               label={p.name}
               count={p.open_tasks}
             />
           ))}
-          {creating ? (
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={createProject}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void createProject();
-                if (e.key === "Escape") {
-                  setName("");
-                  setCreating(false);
-                }
-              }}
-              placeholder="Project name"
-              className="h-[30px] w-full rounded-ui-sm border border-accent/50 bg-surface px-2 text-[13px] outline-none"
-            />
-          ) : (
-            others.length === 0 && (
-              <button type="button" onClick={() => setCreating(true)} className="w-full px-2 py-1 text-left text-[12px] text-muted hover:text-fg">
-                + New project, or run <code className="font-mono">tudoli init</code> in a repo
-              </button>
-            )
+          {others.length === 0 && (
+            <button type="button" onClick={() => setNewProjectOpen(true)} className="w-full px-2 py-1 text-left text-[12px] text-muted hover:text-fg">
+              + New project, or run <code className="font-mono">tudoli init</code> in a repo
+            </button>
           )}
         </Group>
 

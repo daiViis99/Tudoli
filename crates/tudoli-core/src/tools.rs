@@ -427,7 +427,7 @@ pub fn tools() -> Vec<Tool> {
             method: "create_project",
             title: "Create project",
             description: "Create a project, optionally linked to a repository path.",
-            schema: || object(json!({ "name": s("Project name"), "key": s("Short uppercase key (derived if omitted)"), "description": s("Description"), "repo_path": s("Absolute repository path") }), &["name"]),
+            schema: || object(json!({ "name": s("Project name"), "key": s("Short uppercase key (derived if omitted)"), "description": s("Description"), "repo_path": s("Absolute repository path"), "template": s("Template id: personal, home, health, finance, travel, learning, shopping (adds fitting statuses, fields and starter tasks); omit for a code project") }), &["name"]),
             read_only: false,
             destructive: false,
             default_project: false,

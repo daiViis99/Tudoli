@@ -11,6 +11,7 @@ pub mod recurrence;
 pub mod repo;
 pub mod runner;
 mod service;
+pub mod templates;
 pub mod tools;
 
 pub use error::{Error, ErrorBody, Result};
