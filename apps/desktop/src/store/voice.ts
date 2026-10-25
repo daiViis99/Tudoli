@@ -93,7 +93,7 @@ export const useVoice = create<VoiceState>((set, get) => {
       return;
     }
     set({ phase: "idle", transcript: transcript ?? get().transcript, reply: outcome.text, actions: outcome.actions, pending: null, error: null });
-    if (get().config.speak_replies) speak(outcome.text, get().config.language);
+    if (get().config.speak_replies) void speak(outcome.text, get().config);
   };
 
   const run = async <T,>(fn: () => Promise<T>, onOk: (v: T) => void) => {

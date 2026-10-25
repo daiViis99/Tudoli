@@ -17,6 +17,7 @@ struct State {
     chat_script: Vec<Value>,
     chat_requests: Vec<Value>,
     transcription_bodies: Vec<String>,
+    speech_requests: Vec<Value>,
 }
 
 fn start_mock(key: &'static str) -> Mock {
@@ -64,6 +65,11 @@ fn start_mock(key: &'static str) -> Mock {
                         .push(String::from_utf8_lossy(&body).to_string());
                     let t = s.transcript.clone();
                     respond(req, 200, json!({ "text": t }));
+                }
+                ("POST", "/v1/audio/speech") => {
+                    s.speech_requests
+                        .push(serde_json::from_slice(&body).unwrap());
+                    let _ = req.respond(tiny_http::Response::from_data(b"ID3fake-mp3".to_vec()));
                 }
                 ("POST", "/v1/chat/completions") => {
                     let v: Value = serde_json::from_slice(&body).unwrap();
@@ -520,4 +526,34 @@ fn summarizes_a_plan_made_by_an_agent() {
         s.chat_requests[0].get("tools").is_none(),
         "summaries use no tools"
     );
+}
+
+#[test]
+fn speaks_replies_with_the_configured_openai_voice() {
+    let r = rig();
+    r.t.set_setting(
+        &Actor::User,
+        "voice.config",
+        json!({ "enabled": true, "base_url": r.mock.base_url, "tts_engine": "openai",
+                "tts_voice": "nova", "tts_rate": 1.25 }),
+    )
+    .unwrap();
+    let out = r
+        .svc
+        .call_with(&r.t, "voice_speak", json!({ "text": "Ahoj" }))
+        .unwrap();
+    assert_eq!(out["mime"], "audio/mpeg");
+    let audio = base64::engine::general_purpose::STANDARD
+        .decode(out["audio_b64"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(audio, b"ID3fake-mp3");
+    let s = r.mock.state.lock().unwrap();
+    assert_eq!(s.speech_requests[0]["voice"], "nova");
+    assert_eq!(s.speech_requests[0]["speed"], 1.25);
+    assert_eq!(s.speech_requests[0]["input"], "Ahoj");
+    drop(s);
+    assert!(r
+        .svc
+        .call_with(&r.t, "voice_speak", json!({ "text": "  " }))
+        .is_err());
 }

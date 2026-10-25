@@ -344,6 +344,10 @@ export interface VoiceConfig {
   chat_model: string;
   language: string;
   speak_replies: boolean;
+  tts_engine: "system" | "openai";
+  tts_voice: string;
+  tts_model: string;
+  tts_rate: number;
   ptt_key: string;
   global_shortcut: string;
 }
@@ -355,6 +359,10 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   chat_model: "gpt-4o-mini",
   language: "",
   speak_replies: true,
+  tts_engine: "system",
+  tts_voice: "",
+  tts_model: "gpt-4o-mini-tts",
+  tts_rate: 1,
   ptt_key: "ctrl+space",
   global_shortcut: "CommandOrControl+Shift+F9",
 };

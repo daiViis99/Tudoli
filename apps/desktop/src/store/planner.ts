@@ -42,7 +42,7 @@ async function summarize(plan: PlanTrack) {
     if (voice.config.enabled && voice.hasKey) {
       const r = await call<{ summary: string; steps: number }>("voice_summarize_plan", { task: plan.task, run: plan.run });
       patchPlan(plan.task, { phase: "done", summary: r.summary, steps: r.steps });
-      if (voice.config.speak_replies) speak(r.summary, voice.config.language);
+      if (voice.config.speak_replies) void speak(r.summary, voice.config);
       return;
     }
   } catch (e) {

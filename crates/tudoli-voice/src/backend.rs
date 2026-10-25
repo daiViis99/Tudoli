@@ -133,6 +133,36 @@ impl OpenAi {
         Ok(ids)
     }
 
+    /// Synthesize speech (returns MP3 bytes).
+    pub fn speech(&self, text: &str, cfg: &VoiceConfig) -> Result<Vec<u8>> {
+        let voice = if cfg.tts_voice.trim().is_empty() {
+            "alloy"
+        } else {
+            cfg.tts_voice.trim()
+        };
+        let payload = json!({
+            "model": cfg.tts_model,
+            "voice": voice,
+            "input": text,
+            "response_format": "mp3",
+            "speed": cfg.tts_rate.clamp(0.5, 2.0),
+        });
+        let url = format!("{}/audio/speech", cfg.api_base()?);
+        let res = self
+            .http
+            .post(url)
+            .bearer_auth(&self.key)
+            .json(&payload)
+            .send()
+            .map_err(net_err)?;
+        let status = res.status();
+        if !status.is_success() {
+            let body = res.text().map_err(net_err)?;
+            return Err(api_error(status, &body));
+        }
+        Ok(res.bytes().map_err(net_err)?.to_vec())
+    }
+
     /// One-shot plain-text completion (no tools): used to summarize a finished plan.
     pub fn complete(&self, system: &str, user: &str, cfg: &VoiceConfig) -> Result<String> {
         let payload = json!({

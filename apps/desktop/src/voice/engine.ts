@@ -1,3 +1,5 @@
+import { call } from "../api/client";
+import type { VoiceConfig } from "../api/types";
 // Browser-side audio: microphone capture and spoken replies. All AI calls happen in Rust.
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -56,17 +58,65 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
-export function speak(text: string, lang: string): void {
-  if (!text || typeof speechSynthesis === "undefined") return;
+export const OPENAI_VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"];
+
+type SpeechConfig = Pick<VoiceConfig, "language" | "tts_engine" | "tts_voice" | "tts_rate">;
+
+/** System voices the webview offers (they load asynchronously on some platforms). */
+export function systemVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (typeof speechSynthesis === "undefined") return Promise.resolve([]);
+  const now = speechSynthesis.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => resolve(speechSynthesis.getVoices());
+    speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+let player: HTMLAudioElement | null = null;
+let speakToken = 0;
+
+function speakSystem(text: string, cfg: SpeechConfig): void {
+  if (typeof speechSynthesis === "undefined") return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  const want = (lang || navigator.language || "en").toLowerCase();
+  const want = (cfg.language || navigator.language || "en").toLowerCase();
   u.lang = want;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(want.slice(0, 2)));
-  if (voice) u.voice = voice;
+  u.rate = Math.min(2, Math.max(0.5, cfg.tts_rate || 1));
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.name === cfg.tts_voice) ?? voices.find((v) => v.lang.toLowerCase().startsWith(want.slice(0, 2)));
+  if (voice) {
+    u.voice = voice;
+    u.lang = voice.lang;
+  }
   speechSynthesis.speak(u);
 }
 
+/** Read text aloud with the configured engine. Falls back to the system voice if OpenAI fails. */
+export async function speak(text: string, cfg: SpeechConfig): Promise<void> {
+  if (!text) return;
+  stopSpeaking();
+  const token = ++speakToken;
+  if (cfg.tts_engine === "openai") {
+    try {
+      const r = await call<{ audio_b64: string; mime: string }>("voice_speak", { text });
+      if (token !== speakToken) return;
+      player = new Audio(`data:${r.mime};base64,${r.audio_b64}`);
+      await player.play();
+      return;
+    } catch {
+      if (token !== speakToken) return;
+    }
+  }
+  speakSystem(text, cfg);
+}
+
 export function stopSpeaking(): void {
+  speakToken++;
+  if (player) {
+    player.pause();
+    player = null;
+  }
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }

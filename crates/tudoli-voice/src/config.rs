@@ -17,6 +17,15 @@ pub struct VoiceConfig {
     pub language: String,
     /// Read replies aloud.
     pub speak_replies: bool,
+    /// Who reads replies aloud: `system` (the OS/webview voices, free) or `openai` (neural voices
+    /// from the speech API, billed to your key).
+    pub tts_engine: String,
+    /// Voice name: a system voice name, or an OpenAI voice such as `alloy`/`nova`. Empty = default.
+    pub tts_voice: String,
+    /// Speech model for the `openai` engine.
+    pub tts_model: String,
+    /// Speaking speed, 0.5-2.0 (1 = normal).
+    pub tts_rate: f64,
     /// Hold-to-talk chord while the app is focused.
     pub ptt_key: String,
     /// Hold-to-talk shortcut that works from any app (Tauri syntax).
@@ -32,6 +41,10 @@ impl Default for VoiceConfig {
             chat_model: "gpt-4o-mini".into(),
             language: String::new(),
             speak_replies: true,
+            tts_engine: "system".into(),
+            tts_voice: String::new(),
+            tts_model: "gpt-4o-mini-tts".into(),
+            tts_rate: 1.0,
             ptt_key: "ctrl+space".into(),
             global_shortcut: "CommandOrControl+Shift+F9".into(),
         }

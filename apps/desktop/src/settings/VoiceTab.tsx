@@ -3,6 +3,7 @@ import { CheckCircle2, KeyRound, Loader2, Trash2 } from "lucide-react";
 import { call, isTauri } from "../api/client";
 import { Button, Input, Section, Switch } from "../components/ui";
 import { errorMessage } from "../lib/format";
+import { OPENAI_VOICES, speak, systemVoices } from "../voice/engine";
 import { saveVoiceConfig, useVoice } from "../store/voice";
 import { toast } from "../store/toast";
 import { Kbd } from "../components/ui";
@@ -14,9 +15,11 @@ export function VoiceTab() {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
   const [models, setModels] = useState<string[]>([]);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => void refreshKey(), [refreshKey]);
+  useEffect(() => void systemVoices().then(setVoices), []);
 
   const saveKey = async () => {
     setBusy("save");
@@ -146,7 +149,38 @@ export function VoiceTab() {
           )}
           <span>Speak replies</span>
           <Switch checked={cfg.speak_replies} onChange={(speak_replies) => void saveVoiceConfig({ speak_replies })} label="Speak replies" />
+          <label htmlFor="v-engine">Reading voice engine</label>
+          <select id="v-engine" value={cfg.tts_engine} onChange={(e) => void saveVoiceConfig({ tts_engine: e.target.value as "system" | "openai", tts_voice: "" })} className="h-8 w-72 rounded-ui-sm border border-border bg-surface px-2 text-[13px]">
+            <option value="system">System voices (free, offline)</option>
+            <option value="openai">OpenAI voices (natural, uses your key)</option>
+          </select>
+          <label htmlFor="v-voice">Voice</label>
+          <select id="v-voice" value={cfg.tts_voice} onChange={(e) => void saveVoiceConfig({ tts_voice: e.target.value })} className="h-8 w-72 rounded-ui-sm border border-border bg-surface px-2 text-[13px]">
+            <option value="">Default for the language</option>
+            {cfg.tts_engine === "openai"
+              ? OPENAI_VOICES.map((v) => <option key={v}>{v}</option>)
+              : voices.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+          </select>
+          {cfg.tts_engine === "openai" && (
+            <>
+              <label htmlFor="v-tts-model">Speech model</label>
+              <Input id="v-tts-model" value={cfg.tts_model} onChange={(e) => void saveVoiceConfig({ tts_model: e.target.value })} className="w-72 font-mono" />
+            </>
+          )}
+          <label htmlFor="v-rate">Speed</label>
+          <div className="flex items-center gap-3">
+            <input id="v-rate" type="range" min={0.5} max={2} step={0.05} value={cfg.tts_rate} onChange={(e) => void saveVoiceConfig({ tts_rate: Number(e.target.value) })} className="w-44 accent-[var(--accent)]" />
+            <span className="w-10 font-mono text-[12px] text-muted">{cfg.tts_rate.toFixed(2)}×</span>
+            <Button size="sm" variant="outline" onClick={() => void speak("Hello! This is how I will read your replies.", cfg)}>
+              Try voice
+            </Button>
+          </div>
         </div>
+        {cfg.tts_engine === "system" && voices.length === 0 && <p className="text-[12px] text-muted">This system exposes no voices to the app; install a voice pack in your OS speech settings.</p>}
         <p className="text-[12px] text-muted">
           Voice acts with your own permissions, but deleting, cancelling runs, starting agents and approving agents’ work always asks for an on-screen confirmation first.
           Keys are written like <code className="font-mono">ctrl+space</code>; the global shortcut uses Tauri syntax like <code className="font-mono">CommandOrControl+Shift+F9</code>.

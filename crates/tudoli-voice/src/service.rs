@@ -27,6 +27,7 @@ pub const METHODS: &[&str] = &[
     "voice_confirm",
     "voice_reset",
     "voice_summarize_plan",
+    "voice_speak",
 ];
 
 pub fn handles(method: &str) -> bool {
@@ -211,6 +212,19 @@ impl VoiceService {
                 let id = require_str(&params, "session_id")?;
                 self.sessions.lock().expect("poisoned").remove(&id);
                 Ok(json!({ "ok": true }))
+            }
+            "voice_speak" => {
+                let text = require_str(&params, "text")?;
+                let text: String = text.chars().take(4000).collect();
+                if text.trim().is_empty() {
+                    return Err(Error::validation("nothing to read aloud"));
+                }
+                let ai = OpenAi::new(self.key()?)?;
+                let audio = ai.speech(&text, cfg)?;
+                Ok(json!({
+                    "audio_b64": base64::engine::general_purpose::STANDARD.encode(audio),
+                    "mime": "audio/mpeg",
+                }))
             }
             "voice_summarize_plan" => {
                 let task = require_str(&params, "task")?;
