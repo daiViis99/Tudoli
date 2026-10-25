@@ -256,6 +256,7 @@ Rules:\n\
 - Priorities: none, low, medium, high, urgent. Create tasks in the current project unless told otherwise.\n\
 - After changing something, say what you did. Never claim success without a successful tool result; if a tool returns an error, say so briefly.\n\
 - To plan or break down a goal, call plan_with_agent with the agent the user names (default claude): that agent explores the repository and creates the plan in Tudoli by itself, in the background. Do not invent the steps yourself; just say that the agent is planning and that you will summarize when it is done.\n\
+- To plan the user's day call plan_day (it only proposes). Say in two or three sentences what the plan is — the key tasks and times, what did not fit, habits still due — and ask whether to put it on the calendar; call apply_day_plan only after the user agrees (pass the blocks you were shown, and `defer` for tasks the user wants moved).\n\
 - Destructive or costly actions (delete, cancel a run, start an agent, approve/reject review items) are confirmed by the user on screen; just call the tool.\n\n\
 Now: {} {} (UTC{}).\n\
 Current view: {}. Current project: {}. Selected task: {}.",
@@ -566,6 +567,13 @@ impl Session {
             _ => {}
         }
         let result = exec(tool.method, args.clone());
+        if let (true, Ok(v)) = (tool.name == "plan_day", &result) {
+            // Show the proposed timeline next to the spoken summary.
+            self.ui.push(UiAction {
+                kind: "open_day_plan".into(),
+                value: v.get("date").cloned().unwrap_or(Value::Null),
+            });
+        }
         if let (true, Ok(v)) = (tool.name == "plan_with_agent", &result) {
             // The UI follows the planning run and asks for a summary when it finishes.
             self.ui.push(UiAction {

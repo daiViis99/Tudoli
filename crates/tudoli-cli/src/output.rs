@@ -3,7 +3,7 @@
 use chrono::{DateTime, Datelike, Local, Utc};
 use owo_colors::{OwoColorize, Stream, Style};
 use tudoli_core::{
-    AgendaDay, Agent, Cadence, Event, Habit, Priority, Project, ProjectContext, Proposal,
+    AgendaDay, Agent, Cadence, DayPlan, Event, Habit, Priority, Project, ProjectContext, Proposal,
     ProposalKind, ProposalStatus, Run, RunStatus, StatusCategory, Task, TaskDetail,
 };
 
@@ -515,5 +515,69 @@ pub fn habits(list: &[Habit]) {
             "{mark} {:<3} {:<28} streak {:<3} {rhythm:<16} {dots}",
             h.id, h.name, h.streak
         );
+    }
+}
+
+pub fn day_plan(p: &DayPlan) {
+    use chrono::Local;
+    let hm = |d: DateTime<Utc>| d.with_timezone(&Local).format("%H:%M").to_string();
+    println!(
+        "{}  {}–{}  ·  {} min planned, {} min fixed, {} min free",
+        p.date,
+        hm(p.day_start),
+        hm(p.day_end),
+        p.planned_min,
+        p.fixed_min,
+        p.free_min
+    );
+    let mut rows: Vec<(DateTime<Utc>, String)> = Vec::new();
+    for b in &p.fixed {
+        rows.push((
+            b.start,
+            format!(
+                "{}–{}  ▪ {} {}  (scheduled)",
+                hm(b.start),
+                hm(b.end),
+                b.reference,
+                b.title
+            ),
+        ));
+    }
+    for b in &p.blocks {
+        rows.push((
+            b.start,
+            format!(
+                "{}–{}  ▫ {} {}  ({})",
+                hm(b.start),
+                hm(b.end),
+                b.reference,
+                b.title,
+                b.reason
+            ),
+        ));
+    }
+    rows.sort();
+    for (_, line) in rows {
+        println!("  {line}");
+    }
+    if !p.habits_due.is_empty() {
+        println!(
+            "Habits: {}",
+            p.habits_due
+                .iter()
+                .map(|h| h.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    for l in &p.leftovers {
+        println!("  ✗ {} {} — {}", l.reference, l.title, l.reason);
+    }
+    if p.blocks.is_empty() && p.leftovers.is_empty() && p.fixed.is_empty() {
+        println!("  Nothing is due. Enjoy the free day, or add tasks with a due date.");
+    } else if p.blocks.is_empty() && p.leftovers.is_empty() {
+        println!("  Everything for this day is already scheduled.");
+    } else if !p.blocks.is_empty() {
+        println!("Apply with: tudoli day {} --apply", p.date);
     }
 }

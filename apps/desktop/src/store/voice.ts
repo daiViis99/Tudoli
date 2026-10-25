@@ -63,6 +63,8 @@ function applyUi(actions: VoiceUiAction[]) {
       if (nav) useUi.getState().setNav(nav);
     } else if (a.kind === "track_plan" && typeof a.value === "object") {
       usePlanner.getState().track(a.value.task, a.value.run);
+    } else if (a.kind === "open_day_plan") {
+      useUi.getState().openDayPlan(String(a.value ?? "today"));
     } else if (a.kind === "open_task") {
       useUi.getState().select(String(a.value).toUpperCase());
     } else if (a.kind === "set_theme") {

@@ -149,6 +149,8 @@ enum Command {
     /// Manage task dependencies (what blocks what)
     #[command(subcommand)]
     Dep(DepCmd),
+    /// Plan a day: propose time blocks around what is already scheduled
+    Day(DayArgs),
     /// Habits and routines: list, add, check in
     #[command(subcommand)]
     Habit(HabitCmd),
@@ -389,6 +391,24 @@ enum DepCmd {
     /// `TASK` no longer waits for `BLOCKER`
     #[command(visible_alias = "rm")]
     Remove { task: String, blocker: String },
+}
+
+#[derive(Args)]
+struct DayArgs {
+    /// today (default), tomorrow or YYYY-MM-DD
+    date: Option<String>,
+    /// Working day start (HH:MM)
+    #[arg(long)]
+    start: Option<String>,
+    /// Working day end (HH:MM)
+    #[arg(long)]
+    end: Option<String>,
+    /// Put the proposed blocks on the calendar
+    #[arg(long)]
+    apply: bool,
+    /// With --apply: move the tasks that did not fit to tomorrow
+    #[arg(long, requires = "apply")]
+    defer_rest: bool,
 }
 
 #[derive(Subcommand)]
@@ -1529,6 +1549,55 @@ fn run(cli: Cli, json: bool) -> Result<()> {
                 ctx.print(&done, |l| output::proposals(l))
             }
         },
+
+        Command::Day(a) => {
+            let plan = t.plan_day(
+                actor,
+                PlanDayRequest {
+                    date: a.date,
+                    start: a.start,
+                    end: a.end,
+                },
+            )?;
+            if !a.apply {
+                return ctx.print(&plan, output::day_plan);
+            }
+            let input = ApplyDayPlan {
+                blocks: plan
+                    .blocks
+                    .iter()
+                    .map(|b| ApplyBlock {
+                        reference: b.reference.clone(),
+                        start: b.start.to_rfc3339(),
+                        end: b.end.to_rfc3339(),
+                    })
+                    .collect(),
+                defer: if a.defer_rest {
+                    plan.leftovers.iter().map(|l| l.reference.clone()).collect()
+                } else {
+                    Vec::new()
+                },
+                defer_to: None,
+            };
+            if input.blocks.is_empty() && input.defer.is_empty() {
+                return ctx.print(&plan, output::day_plan);
+            }
+            if ctx.gate("apply_day_plan", serde_json::to_value(&input)?)? {
+                return Ok(());
+            }
+            let res = t.apply_day_plan(actor, input)?;
+            ctx.print(&res, |r| {
+                output::success(format!(
+                    "Scheduled {} task(s){}",
+                    r.scheduled.len(),
+                    if r.deferred.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", moved {} to tomorrow", r.deferred.len())
+                    }
+                ));
+            })
+        }
 
         Command::Habit(cmd) => {
             let call = |method: &str, params: Value| api::dispatch(t, actor, method, params);

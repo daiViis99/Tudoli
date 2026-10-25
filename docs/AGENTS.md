@@ -73,6 +73,9 @@ tudoli next [--claim] [-u] [-t TAG] [-A]
 tudoli dep add TASK BLOCKER | tudoli dep rm TASK BLOCKER   TASK waits for BLOCKER (cycles rejected)
 tudoli plan "Goal" -s "Design" -s "Build <- 1" -s "Test <- 2" [--assign agent]
 tudoli plan --file plan.json|-                           same, from JSON (see create_plan below)
+tudoli habit ls|add NAME [--days mon,wed | --times 3]|check NAME|uncheck NAME|rm NAME   habits and streaks
+tudoli day [today|tomorrow|DATE] [--apply [--defer-rest]]   propose (and apply) a schedule for a day
+tudoli project add NAME --template personal|home|health|finance|travel|learning|shopping   non-code projects
 tudoli plan --into KEY-12 --file -                       plan INTO an existing goal (steps become its subtasks)
 tudoli plan "Goal" --with claude                         let an agent explore the repo and make the plan (foreground)
 tudoli claim REF | tudoli release REF [--keep-status]
@@ -138,6 +141,8 @@ Tools (all map onto the same core methods as the CLI):
 | `get_agenda` | Upcoming days grouped |
 | `get_repo_context` / `read_repo_file` | Read-only view of the project's repository folder (structure, key docs, recent commits; secrets excluded) |
 | `plan_with_agent` | User-only: start a planning run — the agent explores the repo and calls `create_plan` with `parent` |
+| `list_habits` / `create_habit` / `check_habit` / `uncheck_habit` | Habits with streaks, `due_today`, last 14 days |
+| `plan_day` / `apply_day_plan` | Proposed time blocks for a day (read-only) / put accepted blocks on the calendar |
 | `create_plan` | Goal (or `parent` = existing task) + steps with `depends_on` (zero-based indexes), created atomically; `assignee: "agent:*"` queues the steps |
 | `add_dependency` / `remove_dependency` | Make a task wait for another (blocked tasks never appear in the agent queue) |
 | `agent_queue` / `claim_next_task` / `claim_task` / `release_task` | Agent work queue |

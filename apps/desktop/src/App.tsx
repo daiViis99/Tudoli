@@ -15,6 +15,7 @@ import { useUi } from "./store/ui";
 import { applyAppearance } from "./theme/themes";
 import { MainView } from "./views/MainView";
 import { VoicePanel } from "./components/VoicePanel";
+import { DayPlanDialog } from "./components/DayPlanDialog";
 import { NewProjectDialog } from "./components/NewProjectDialog";
 import { PlanDialog } from "./components/PlanDialog";
 import { PlannerStatus } from "./components/PlannerStatus";
@@ -78,6 +79,7 @@ export default function App() {
       <CommandPalette />
       <SettingsDialog />
       <NewProjectDialog />
+      <DayPlanDialog />
       <PlanDialog />
       <PlannerStatus />
       <VoicePanel />

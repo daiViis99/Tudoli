@@ -113,6 +113,8 @@ pub const METHODS: &[&str] = &[
     "set_setting",
     "list_events",
     "last_seq",
+    "plan_day",
+    "apply_day_plan",
     "list_habits",
     "create_habit",
     "update_habit",
@@ -152,6 +154,7 @@ pub const READ_ONLY_METHODS: &[&str] = &[
     "list_fields",
     "list_views",
     "get_settings",
+    "plan_day",
     "list_habits",
     "list_events",
     "last_seq",
@@ -416,6 +419,8 @@ pub(crate) fn dispatch_ungated(
 
         // agent dispatch (user only; enforced in the service)
         "dispatch_task" => to_json(t.start_run(actor, whole(&p)?)?),
+        "plan_day" => to_json(t.plan_day(actor, whole(&p)?)?),
+        "apply_day_plan" => to_json(t.apply_day_plan(actor, whole(&p)?)?),
         "list_habits" => {
             let today = match opt::<String>(&p, "today")? {
                 Some(d) => Some(

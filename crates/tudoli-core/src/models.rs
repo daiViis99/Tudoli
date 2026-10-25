@@ -1241,3 +1241,93 @@ pub struct HabitPatch {
     pub color: Option<String>,
     pub archived: Option<bool>,
 }
+
+// ---------------------------------------------------------------- daily plan
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanDayRequest {
+    /// `YYYY-MM-DD`, `today` or `tomorrow` (default today).
+    pub date: Option<String>,
+    /// Working hours for this plan, `HH:MM` (default: settings `plan.day_start` / `plan.day_end`).
+    pub start: Option<String>,
+    pub end: Option<String>,
+}
+
+/// A task placed on the timeline of a day.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayBlock {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub title: String,
+    pub priority: Priority,
+    pub project_key: String,
+    pub estimate_min: Option<i64>,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    /// Why the task made it into the plan ("overdue", "due today", "in progress", …).
+    pub reason: String,
+}
+
+/// A task that is a candidate for the day but did not fit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayLeftover {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub title: String,
+    pub priority: Priority,
+    pub estimate_min: Option<i64>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayHabit {
+    pub id: i64,
+    pub name: String,
+    pub streak: i64,
+}
+
+/// A proposed schedule for one day. Nothing is changed until `apply_day_plan`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayPlan {
+    pub date: String,
+    pub day_start: DateTime<Utc>,
+    pub day_end: DateTime<Utc>,
+    /// Proposed new time blocks, in time order.
+    pub blocks: Vec<DayBlock>,
+    /// Tasks that already have a time on this day.
+    pub fixed: Vec<DayBlock>,
+    /// Candidates that did not fit (or that wait on others).
+    pub leftovers: Vec<DayLeftover>,
+    pub habits_due: Vec<DayHabit>,
+    pub overdue: i64,
+    pub planned_min: i64,
+    pub fixed_min: i64,
+    /// Working minutes left after fixed commitments (and, today, what already passed).
+    pub free_min: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyBlock {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyDayPlan {
+    pub blocks: Vec<ApplyBlock>,
+    /// Tasks to push to another day instead (their due date moves).
+    pub defer: Vec<String>,
+    /// Target of `defer`: `tomorrow` (default), a weekday or a date.
+    pub defer_to: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApplyDayResult {
+    pub scheduled: Vec<String>,
+    pub deferred: Vec<String>,
+}

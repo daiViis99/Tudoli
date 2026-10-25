@@ -3,6 +3,7 @@
 //! entry to the `events` table (audit log + change feed) in one transaction.
 
 mod agents;
+mod dayplan;
 mod deps;
 mod habits;
 mod misc;

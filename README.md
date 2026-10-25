@@ -24,6 +24,12 @@ you decide what each agent is allowed to do.
   progress and complete them; you watch it live.
 - **Dependencies & goal plans:** tasks can block each other; agents only receive unblocked work,
   and `tudoli plan` / MCP `create_plan` turns a goal into a dependent subtask graph atomically.
+- **Not just for code:** project templates (Personal, Home, Health, Money, Travel, Learning,
+  Shopping) bring fitting statuses, fields and starter tasks; agents can plan those projects too.
+- **Habits:** daily / weekday / N-times-a-week routines with streaks (`tudoli habit`, the Habits
+  view, voice: "I did my run").
+- **Plan my day:** `tudoli day` / the Today view / voice proposes time blocks for overdue, due and
+  in-progress tasks around what is already scheduled; you accept, then it lands on the calendar.
 - **Agent-made plans with repo context:** a project's repository folder is readable by Tudoli
   (`get_repo_context`, `read_repo_file`; secret files like `.env` are never exposed). "Plan with an
   agent" (`tudoli plan "Goal" --with claude`, the app, or voice) does not plan by itself: it

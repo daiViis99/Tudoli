@@ -557,3 +557,39 @@ fn speaks_replies_with_the_configured_openai_voice() {
         .call_with(&r.t, "voice_speak", json!({ "text": "  " }))
         .is_err());
 }
+
+#[test]
+fn planning_the_day_shows_the_timeline_and_applying_asks_for_nothing_extra() {
+    let r = rig();
+    api::dispatch(
+        &r.t,
+        &Actor::User,
+        "create_task",
+        json!({ "title": "Write report", "due": "today", "estimate_min": 45 }),
+    )
+    .unwrap();
+    r.mock.state.lock().unwrap().chat_script = vec![
+        tool_call("p1", "plan_day", json!({ "date": "tomorrow" })),
+        say("Tomorrow is free."),
+    ];
+    let res = r
+        .svc
+        .call_with(
+            &r.t,
+            "voice_command",
+            json!({ "session_id": "s9", "text": "plan my tomorrow" }),
+        )
+        .unwrap();
+    let ui = res["outcome"]["ui"].as_array().unwrap();
+    assert_eq!(ui[0]["kind"], "open_day_plan");
+    assert!(ui[0]["value"].as_str().unwrap().len() == 10);
+    let s = r.mock.state.lock().unwrap();
+    let tool_msg = s.chat_requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .unwrap()
+        .to_string();
+    assert!(tool_msg.contains("blocks"), "{tool_msg}");
+}

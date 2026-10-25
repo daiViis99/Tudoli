@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Check, Flame, Plus, Repeat, Trash2 } from "lucide-react";
+import { Archive, CalendarClock, Check, Flame, Plus, Repeat, Trash2 } from "lucide-react";
 import { useCall, useHabits } from "../api/hooks";
 import type { Habit, Cadence } from "../api/types";
 import { Button, Empty, IconButton, Input } from "../components/ui";
@@ -168,17 +168,22 @@ export function HabitsView() {
   );
 }
 
-/** Habits still to do today, shown above the Today list. */
+/** Plan-my-day button and the habits still to do today, shown above the Today list. */
 export function HabitStrip() {
   const { data: habits = [] } = useHabits();
   const setNav = useUi((s) => s.setNav);
+  const openDayPlan = useUi((s) => s.openDayPlan);
   const due = habits.filter((h) => h.due_today);
-  if (habits.length === 0 || due.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5" aria-label="Habits for today">
-      <button type="button" onClick={() => setNav({ kind: "habits" })} className="flex items-center gap-1 text-[12px] font-medium text-muted hover:text-fg">
-        <Repeat size={12} /> Habits
-      </button>
+      <Button size="sm" variant="outline" icon={<CalendarClock size={13} />} onClick={() => openDayPlan("today")}>
+        Plan my day
+      </Button>
+      {habits.length > 0 && (
+        <button type="button" onClick={() => setNav({ kind: "habits" })} className="ml-2 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-fg">
+          <Repeat size={12} /> Habits
+        </button>
+      )}
       {due.map((h) => (
         <div key={h.id} className="flex items-center gap-1.5 rounded-full border border-border py-0.5 pl-1 pr-2.5 text-[12.5px]">
           <CheckButton habit={h} size={18} />

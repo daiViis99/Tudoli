@@ -42,6 +42,10 @@ interface UiState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  /** Date being planned in the day-plan dialog (`today`, `tomorrow`, YYYY-MM-DD), null = closed. */
+  dayPlan: string | null;
+  openDayPlan: (date?: string) => void;
+  closeDayPlan: () => void;
   newProjectOpen: boolean;
   setNewProjectOpen: (open: boolean) => void;
   planOpen: boolean;
@@ -96,6 +100,9 @@ export const useUi = create<UiState>()(
       paletteOpen: false,
       settingsOpen: false,
       settingsTab: "appearance",
+      dayPlan: null,
+      openDayPlan: (date = "today") => set({ dayPlan: date }),
+      closeDayPlan: () => set({ dayPlan: null }),
       newProjectOpen: false,
       setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
       planOpen: false,

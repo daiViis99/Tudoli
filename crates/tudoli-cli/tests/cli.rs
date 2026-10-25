@@ -609,3 +609,23 @@ fn an_agent_can_plan_a_personal_project_without_a_repository() {
     let prompt = std::fs::read_to_string(env.dir.path().join("t.db.prompt")).unwrap();
     assert!(prompt.contains("no repository"), "{prompt}");
 }
+
+#[test]
+fn day_proposes_blocks_and_apply_schedules_them() {
+    let env = Env::new();
+    env.ok(None, &["add", "Write report @tomorrow !high"]);
+    env.ok(None, &["add", "Email Anna @tomorrow"]);
+    let plan = env.ok(None, &["day", "tomorrow"]);
+    assert_eq!(plan["blocks"].as_array().unwrap().len(), 2, "{plan}");
+    assert_eq!(plan["blocks"][0]["title"], "Write report");
+    let res = env.ok(None, &["day", "tomorrow", "--apply"]);
+    assert_eq!(res["scheduled"].as_array().unwrap().len(), 2);
+    let task = env.ok(None, &["show", "INBOX-1"]);
+    assert!(task["scheduled_start"].is_string(), "{task}");
+    // habits through the same CLI
+    env.ok(None, &["habit", "add", "Read", "--times", "3"]);
+    let list = env.ok(None, &["habit", "ls"]);
+    assert_eq!(list[0]["name"], "Read");
+    let done = env.ok(None, &["habit", "check", "read"]);
+    assert_eq!(done["done_today"], true);
+}

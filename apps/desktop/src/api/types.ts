@@ -376,7 +376,7 @@ export interface VoiceAction {
 }
 
 export interface VoiceUiAction {
-  kind: "navigate" | "open_task" | "set_theme" | "track_plan";
+  kind: "navigate" | "open_task" | "set_theme" | "track_plan" | "open_day_plan";
   value: string | { task: string; run: number };
 }
 
@@ -453,4 +453,37 @@ export interface Habit {
   week_count: number;
   total: number;
   recent: HabitDay[];
+}
+
+export interface DayBlock {
+  ref: string;
+  title: string;
+  priority: Priority;
+  project_key: string;
+  estimate_min: number | null;
+  start: string;
+  end: string;
+  reason: string;
+}
+
+export interface DayLeftover {
+  ref: string;
+  title: string;
+  priority: Priority;
+  estimate_min: number | null;
+  reason: string;
+}
+
+export interface DayPlan {
+  date: string;
+  day_start: string;
+  day_end: string;
+  blocks: DayBlock[];
+  fixed: DayBlock[];
+  leftovers: DayLeftover[];
+  habits_due: { id: number; name: string; streak: number }[];
+  overdue: number;
+  planned_min: number;
+  fixed_min: number;
+  free_min: number;
 }

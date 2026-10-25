@@ -423,6 +423,30 @@ pub fn tools() -> Vec<Tool> {
             default_project: false,
         },
         Tool {
+            name: "plan_day",
+            method: "plan_day",
+            title: "Plan the day",
+            description: "Propose a schedule for a day: time blocks for overdue, due and in-progress tasks around fixed commitments, plus habits still due and what did not fit. Changes nothing — show it, then call apply_day_plan with the blocks the user accepts.",
+            schema: || object(json!({ "date": s("YYYY-MM-DD, today (default) or tomorrow"), "start": s("Working day start HH:MM (default from settings, 09:00)"), "end": s("Working day end HH:MM (default 18:00)") }), &[]),
+            read_only: true,
+            destructive: false,
+            default_project: false,
+        },
+        Tool {
+            name: "apply_day_plan",
+            method: "apply_day_plan",
+            title: "Apply day plan",
+            description: "Put the accepted time blocks from plan_day on the calendar, and optionally push other tasks to another day (`defer`, `defer_to`). Atomic.",
+            schema: || object(json!({
+                "blocks": { "type": "array", "items": { "type": "object", "properties": { "ref": s("Task reference"), "start": s("ISO start time"), "end": s("ISO end time") }, "required": ["ref", "start", "end"] } },
+                "defer": { "type": "array", "items": { "type": "string" }, "description": "Task references to move to another day" },
+                "defer_to": s("tomorrow (default), a weekday or a date")
+            }), &[]),
+            read_only: false,
+            destructive: false,
+            default_project: false,
+        },
+        Tool {
             name: "list_habits",
             method: "list_habits",
             title: "List habits",
