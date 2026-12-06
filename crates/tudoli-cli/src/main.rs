@@ -159,6 +159,9 @@ enum Command {
     /// Manage agent permissions
     #[command(subcommand)]
     Agent(AgentCmd),
+    /// Proofroom (game asset review) sync: review results update the linked tasks
+    #[command(subcommand)]
+    Proofroom(ProofroomCmd),
     /// Run the MCP server on stdio (for Claude Code, Claude Desktop, Cursor, ...)
     Mcp,
     /// Local HTTP bridge for UI development (127.0.0.1 only)
@@ -179,6 +182,26 @@ enum Command {
     Instructions,
     /// Export the whole database as JSON
     Export,
+}
+
+#[derive(Subcommand)]
+enum ProofroomCmd {
+    /// Show the configuration and the last sync
+    Status,
+    /// Set the Proofroom address and turn background sync on (`--off` to turn it off)
+    Url {
+        url: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Save a Proofroom agent token in the system keychain (read from stdin)
+    Login,
+    /// Remove the saved token
+    Logout,
+    /// Check the address and the token
+    Test,
+    /// Fetch review results now
+    Sync,
 }
 
 #[derive(Subcommand)]
@@ -1748,6 +1771,104 @@ fn run(cli: Cli, json: bool) -> Result<()> {
         Command::Export => {
             println!("{}", serde_json::to_string_pretty(&t.export()?)?);
             Ok(())
+        }
+        Command::Proofroom(cmd) => proofroom_cmd(&ctx, cmd),
+    }
+}
+
+fn proofroom_cmd(ctx: &Ctx, cmd: ProofroomCmd) -> Result<()> {
+    use std::sync::Arc;
+    use tudoli_proofroom::{KeyringStore, ProofroomConfig, ProofroomService, SETTING_KEY};
+    if ctx.actor.is_agent() {
+        return Err(Error::PermissionDenied {
+            agent: ctx.actor.to_string(),
+            action: "configure or run the Proofroom sync".into(),
+        });
+    }
+    let t = &ctx.t;
+    let svc = ProofroomService::new(Arc::new(KeyringStore));
+    match cmd {
+        ProofroomCmd::Status => {
+            let s = svc.call_with(t, "proofroom_status", Value::Null)?;
+            ctx.print(&s, |s| {
+                let cfg = &s["config"];
+                println!(
+                    "Proofroom: {}  (background sync {})",
+                    cfg["url"]
+                        .as_str()
+                        .filter(|u| !u.is_empty())
+                        .unwrap_or("not set"),
+                    if cfg["enabled"] == true { "on" } else { "off" }
+                );
+                println!(
+                    "Token: {}",
+                    if s["has_token"] == true {
+                        "saved"
+                    } else {
+                        "missing (tudoli proofroom login)"
+                    }
+                );
+                match s["last_sync"].get("at").and_then(Value::as_str) {
+                    Some(at) => println!(
+                        "Last sync: {at}, {} change(s)",
+                        s["last_sync"]["changes"].as_i64().unwrap_or(0)
+                    ),
+                    None => println!("Last sync: never"),
+                }
+            })
+        }
+        ProofroomCmd::Url { url, off } => {
+            let mut cfg = ProofroomConfig::load(t)?;
+            cfg.url = url.trim().trim_end_matches('/').to_string();
+            cfg.enabled = !off;
+            t.set_setting(&ctx.actor, SETTING_KEY, serde_json::to_value(&cfg)?)?;
+            ctx.print(&cfg, |c| {
+                output::success(format!("Proofroom address set to {}", c.url))
+            })
+        }
+        ProofroomCmd::Login => {
+            eprintln!("Paste the Proofroom agent token and press Enter:");
+            let mut token = String::new();
+            std::io::stdin().read_line(&mut token)?;
+            let s = svc.call_with(
+                t,
+                "proofroom_set_token",
+                serde_json::json!({ "token": token.trim() }),
+            )?;
+            ctx.print(&s, |_| {
+                output::success("Token saved in the system keychain")
+            })
+        }
+        ProofroomCmd::Logout => {
+            let s = svc.call_with(t, "proofroom_delete_token", Value::Null)?;
+            ctx.print(&s, |_| output::success("Token removed"))
+        }
+        ProofroomCmd::Test => {
+            let s = svc.call_with(t, "proofroom_test", Value::Null)?;
+            ctx.print(&s, |s| {
+                output::success(format!(
+                    "Connected as agent {}",
+                    s["agent"].as_str().unwrap_or("?")
+                ))
+            })
+        }
+        ProofroomCmd::Sync => {
+            let r = svc.sync(t)?;
+            ctx.print(&r, |r| {
+                for l in &r.linked {
+                    println!("linked {l}");
+                }
+                for c in &r.changes {
+                    println!("{c}");
+                }
+                for x in &r.reports {
+                    println!("inbox: {x}");
+                }
+                if !r.unknown_refs.is_empty() {
+                    println!("unknown references: {}", r.unknown_refs.join(", "));
+                }
+                output::success(format!("Synced ({} change(s))", r.changes.len()));
+            })
         }
     }
 }

@@ -184,6 +184,23 @@ and finish with `tudoli done` (which may only request a review, see above). If t
 non-zero or is cancelled, Tudoli posts a note on the task and releases your claim.
 Agents cannot dispatch other agents. User-side: `tudoli runs [ls|show|log|cancel|test]`.
 
+## Proofroom (game asset review)
+
+When a task's game assets are reviewed in Proofroom, put the task key on the Proofroom task:
+`create_task` with `external_ref: "WEB-12"`, `link_external`, or `proof create --ref WEB-12`.
+The user's Tudoli syncs the review results back:
+
+| In Proofroom | In Tudoli |
+| --- | --- |
+| version waiting for review | task moves to **Review** |
+| version returned | task goes back to the agent queue (Todo, unclaimed, same assignee) with the reviewer's comments as a comment |
+| approved / in the game | task is **Done** (a pending Tudoli review request is closed) |
+| `finish_work` report | a task in the Inbox |
+
+Don't complete such a task yourself before it is approved; pick it up again when it reappears in
+your queue (`tudoli next --claim`). Configuring and running the sync is user-only
+(`tudoli proofroom url|login|sync|status`, or Settings → Integrations → Proofroom).
+
 ## Permissions
 
 Capabilities: `read`, `create`, `update`, `delete`, `schedule`, `claim`, `comment`, optionally

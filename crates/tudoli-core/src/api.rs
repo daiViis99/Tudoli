@@ -133,6 +133,8 @@ pub const METHODS: &[&str] = &[
     "parse_date",
     "describe_recurrence",
     "export",
+    "list_external_links",
+    "apply_proofroom_sync",
 ];
 
 /// Methods that never change anything.
@@ -188,6 +190,7 @@ pub const DESTRUCTIVE_METHODS: &[&str] = &[
     "remove_agent",
     "set_default_agent_policy",
     "set_setting",
+    "apply_proofroom_sync",
 ];
 
 /// True for every method that can change state (everything not read-only).
@@ -505,6 +508,10 @@ pub(crate) fn dispatch_ungated(
             Ok(json!({ "rule": rule, "text": recurrence::describe(&rule) }))
         }
         "export" => t.export(),
+
+        // integrations
+        "list_external_links" => to_json(t.list_external_links(&whole(&p)?)?),
+        "apply_proofroom_sync" => to_json(t.apply_proofroom_sync(actor, &whole(&p)?)?),
 
         other => Err(Error::validation(format!("unknown method '{other}'"))),
     }

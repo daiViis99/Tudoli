@@ -8,6 +8,7 @@ mod deps;
 mod habits;
 mod misc;
 mod projects;
+pub mod proofroom;
 mod review;
 mod runs;
 

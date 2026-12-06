@@ -44,6 +44,12 @@ you decide what each agent is allowed to do.
   priority” or “open the calendar” or “run claude on WEB-5”. Bring your own OpenAI API key (kept in
   the system keychain, never in the UI or database); switch it off any time. Deleting, cancelling
   runs, starting agents and approving agents’ work ask for an on-screen confirmation first.
+- **Proofroom sync (optional):** game assets reviewed in [Proofroom](https://github.com/daiViis99/proofroom)
+  update the linked tasks. Agents put the task key (e.g. `GAME-12`) on their Proofroom task; a
+  version waiting for review moves the task to *Review*, a returned one goes back to the agent queue
+  with the reviewer's comments, an approved one is *Done*, and an agent's "finished" report lands in
+  the Inbox. Settings → Integrations → Proofroom (address + agent token, kept in the system
+  keychain), or `tudoli proofroom url <address>`, `tudoli proofroom login`, `tudoli proofroom sync`.
 - **Permissions & audit log:** per-agent capabilities (read, create, update, delete, schedule,
   claim, comment) and project scopes; every change lands in the activity log with its actor.
 - **Fully customizable:** 8 built-in themes plus a theme editor with JSON import/export, accent
@@ -57,6 +63,7 @@ you decide what each agent is allowed to do.
 crates/tudoli-core   Domain logic, SQLite storage, permissions, dates, recurrence, JSON API
 crates/tudoli-cli    `tudoli` binary: CLI, MCP server (stdio), dev HTTP bridge
 crates/tudoli-voice  Voice control: speech-to-text + tool-calling assistant, keychain-stored API key
+crates/tudoli-proofroom  Proofroom review sync (network + keychain-stored agent token)
 apps/desktop         Tauri v2 app: src-tauri (Rust shell) + src (React/TypeScript UI)
 docs/AGENTS.md       Guide for AI agents: CLI reference, MCP tools, conventions
 ```

@@ -489,3 +489,37 @@ export interface DayPlan {
   fixed_min: number;
   free_min: number;
 }
+
+/** A task linked to an item in an external tool (models.rs `ExternalLink`). */
+export interface ExternalLink {
+  system: string;
+  external_id: string;
+  task_id: number;
+  task_ref: string;
+  url: string | null;
+  /** `status|version|verdict`, e.g. `in_review|2|pending`. */
+  state: string;
+  title: string | null;
+  synced_at: string;
+}
+
+export interface ProofroomSyncResult {
+  linked: string[];
+  changes: string[];
+  unknown_refs: string[];
+  reports: string[];
+  cursor: string | null;
+}
+
+export interface ProofroomConfig {
+  enabled: boolean;
+  url: string;
+  interval_min: number;
+}
+
+export interface ProofroomStatus {
+  config: ProofroomConfig;
+  has_token: boolean;
+  last_sync: { at: string; changes: number; linked: number; reports: number; unknown_refs: string[] } | null;
+  cursor: string | null;
+}

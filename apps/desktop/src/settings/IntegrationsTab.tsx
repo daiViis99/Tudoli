@@ -5,6 +5,7 @@ import { useInfo } from "../api/hooks";
 import { toast } from "../store/toast";
 import { Button, Section } from "../components/ui";
 import { errorMessage } from "../lib/format";
+import { ProofroomSection } from "./ProofroomSection";
 
 function CodeBlock({ code, label }: { code: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -97,6 +98,8 @@ tudoli add "Fix login redirect #auth !high @tomorrow"
 TUDOLI_AGENT=claude tudoli next --claim --json`}
         />
       </Section>
+
+      <ProofroomSection />
 
       <Section title="MCP server">
         <p className="text-[12.5px] text-muted">Agents that speak the Model Context Protocol get Tudoli tools (get_context, create_task, claim_next_task, schedule_task, …) natively.</p>

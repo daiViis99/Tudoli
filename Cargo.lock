@@ -4933,6 +4933,7 @@ dependencies = [
  "tempfile",
  "tiny_http",
  "tudoli-core",
+ "tudoli-proofroom",
  "tudoli-voice",
 ]
 
@@ -4965,7 +4966,21 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-window-state",
  "tudoli-core",
+ "tudoli-proofroom",
  "tudoli-voice",
+]
+
+[[package]]
+name = "tudoli-proofroom"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "keyring",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tiny_http",
+ "tudoli-core",
 ]
 
 [[package]]

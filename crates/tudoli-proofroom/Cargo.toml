@@ -1,0 +1,25 @@
+[package]
+name = "tudoli-proofroom"
+description = "Proofroom sync for Tudoli: mirrors game-asset reviews into Tudoli tasks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tudoli-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+reqwest = { version = "0.12", features = ["blocking", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native"] }
+
+[dev-dependencies]
+tiny_http = "0.12"

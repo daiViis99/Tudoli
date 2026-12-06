@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tudoli-core.workspace = true
 tudoli-voice = { path = "../../../crates/tudoli-voice" }
+tudoli-proofroom = { path = "../../../crates/tudoli-proofroom" }
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

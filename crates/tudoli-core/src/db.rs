@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_run_purpose.sql"),
     include_str!("../migrations/006_project_kind.sql"),
     include_str!("../migrations/007_habits.sql"),
+    include_str!("../migrations/008_external_links.sql"),
 ];
 
 pub const INBOX_KEY: &str = "INBOX";

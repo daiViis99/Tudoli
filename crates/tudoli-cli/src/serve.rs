@@ -32,7 +32,18 @@ fn voice_service() -> tudoli_voice::VoiceService {
     tudoli_voice::VoiceService::new(Arc::new(store))
 }
 
+/// Proofroom in the dev bridge: the token lives in memory / $TUDOLI_PROOFROOM_TOKEN.
+fn proofroom_service() -> tudoli_proofroom::ProofroomService {
+    use std::sync::Arc;
+    let store = match std::env::var("TUDOLI_PROOFROOM_TOKEN") {
+        Ok(k) if !k.trim().is_empty() => tudoli_proofroom::MemoryStore::with(k.trim()),
+        _ => tudoli_proofroom::MemoryStore::default(),
+    };
+    tudoli_proofroom::ProofroomService::new(Arc::new(store))
+}
+
 pub fn run(t: Tudoli, port: u16) -> Result<()> {
+    let proofroom = proofroom_service();
     #[cfg(feature = "voice")]
     let voice = voice_service();
     let server = Server::http(("127.0.0.1", port))
@@ -87,13 +98,19 @@ pub fn run(t: Tudoli, port: u16) -> Result<()> {
                     .to_string();
                 let params = v.get("params").cloned().unwrap_or(Value::Null);
                 #[cfg(feature = "voice")]
-                let outcome = if tudoli_voice::handles(&method) {
+                let outcome = if tudoli_proofroom::handles(&method) {
+                    proofroom.call_with(&t, &method, params)
+                } else if tudoli_voice::handles(&method) {
                     voice.call_with(&t, &method, params)
                 } else {
                     api::dispatch(&t, &Actor::User, &method, params)
                 };
                 #[cfg(not(feature = "voice"))]
-                let outcome = api::dispatch(&t, &Actor::User, &method, params);
+                let outcome = if tudoli_proofroom::handles(&method) {
+                    proofroom.call_with(&t, &method, params)
+                } else {
+                    api::dispatch(&t, &Actor::User, &method, params)
+                };
                 match outcome {
                     Ok(result) => (200, json!({ "ok": result })),
                     Err(e) => (200, json!({ "error": e.to_json() })),

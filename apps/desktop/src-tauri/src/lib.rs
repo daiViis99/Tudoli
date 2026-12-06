@@ -11,12 +11,14 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tudoli_core::{api, db, Actor, ErrorBody, Tudoli};
+use tudoli_proofroom::{ProofroomConfig, ProofroomService};
 use tudoli_voice::{KeyringStore, VoiceConfig, VoiceService};
 
 struct AppState {
     tudoli: Mutex<Tudoli>,
     db_path: PathBuf,
     voice: VoiceService,
+    proofroom: Arc<ProofroomService>,
     /// The registered push-to-talk shortcut (None while voice is off).
     voice_shortcut: Mutex<Option<Shortcut>>,
 }
@@ -30,7 +32,11 @@ async fn call(app: AppHandle, method: String, params: Value) -> Result<Value, Er
             let t = state.tudoli.lock().expect("db lock poisoned");
             api::dispatch(&t, &Actor::User, m, p)
         };
-        if tudoli_voice::handles(&method) {
+        if tudoli_proofroom::handles(&method) {
+            // Own connection: the network call must not hold the UI's database lock.
+            let t = Tudoli::open(&state.db_path).map_err(|e| e.to_json())?;
+            state.proofroom.call_with(&t, &method, params)
+        } else if tudoli_voice::handles(&method) {
             let cfg = {
                 let t = state.tudoli.lock().expect("db lock poisoned");
                 VoiceConfig::load(&t)
@@ -197,6 +203,52 @@ fn spawn_reminder_loop(app: AppHandle) {
     });
 }
 
+/// Pull Proofroom review results in the background while the sync is enabled.
+fn spawn_proofroom_loop(app: AppHandle, path: PathBuf, svc: Arc<ProofroomService>) {
+    std::thread::spawn(move || {
+        let mut last_run: Option<std::time::Instant> = None;
+        let mut last_error: Option<String> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(15));
+            let Ok(t) = Tudoli::open(&path) else { continue };
+            let cfg = ProofroomConfig::load(&t).unwrap_or_default();
+            if !cfg.enabled || cfg.url.trim().is_empty() {
+                continue;
+            }
+            let every = Duration::from_secs(cfg.interval_min.max(1) * 60);
+            if last_run.is_some_and(|at| at.elapsed() < every) {
+                continue;
+            }
+            last_run = Some(std::time::Instant::now());
+            match svc.sync(&t) {
+                Ok(r) => {
+                    last_error = None;
+                    let n = r.changes.len() + r.reports.len();
+                    if n > 0 {
+                        let mut lines: Vec<String> = r.changes.clone();
+                        lines.extend(r.reports.iter().cloned());
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title(format!("Proofroom: {n} update(s)"))
+                            .body(lines.join("\n"))
+                            .show();
+                    }
+                    let _ = app.emit("proofroom-synced", &r);
+                }
+                Err(e) => {
+                    let msg = e.to_string();
+                    if last_error.as_deref() != Some(msg.as_str()) {
+                        eprintln!("proofroom sync: {msg}");
+                        let _ = app.emit("proofroom-error", json!({ "message": msg }));
+                    }
+                    last_error = Some(msg);
+                }
+            }
+        }
+    });
+}
+
 fn global_shortcut(t: &Tudoli) -> String {
     t.get_setting("ui.global_shortcut")
         .ok()
@@ -252,6 +304,9 @@ pub fn run() {
             tudoli: Mutex::new(tudoli),
             db_path: db_path.clone(),
             voice: VoiceService::new(Arc::new(KeyringStore::new())),
+            proofroom: Arc::new(ProofroomService::new(Arc::new(
+                tudoli_proofroom::KeyringStore,
+            ))),
             voice_shortcut: Mutex::new(None),
         })
         .setup(move |app| {
@@ -268,6 +323,8 @@ pub fn run() {
             }
             spawn_change_watcher(app.handle().clone(), db_path.clone());
             spawn_reminder_loop(app.handle().clone());
+            let proofroom = app.state::<AppState>().proofroom.clone();
+            spawn_proofroom_loop(app.handle().clone(), db_path.clone(), proofroom);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -1331,3 +1331,107 @@ pub struct ApplyDayResult {
     pub scheduled: Vec<String>,
     pub deferred: Vec<String>,
 }
+
+/// A Tudoli task linked to an item in an external tool (e.g. a Proofroom review task).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExternalLink {
+    pub system: String,
+    pub external_id: String,
+    pub task_id: i64,
+    pub task_ref: String,
+    pub url: Option<String>,
+    /// Last known state in the external tool, e.g. `in_review|2|pending` (status|version|verdict).
+    pub state: String,
+    pub title: Option<String>,
+    pub synced_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalLinkFilter {
+    /// Only links of this task (reference such as `WEB-12`).
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomProject {
+    pub slug: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomComment {
+    pub id: i64,
+    pub body: String,
+}
+
+/// A linked Proofroom task as reported by its `/api/agent/sync` feed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomTask {
+    pub id: i64,
+    /// The Tudoli reference the agent stored in Proofroom (e.g. `WEB-12`).
+    pub external_ref: Option<String>,
+    pub project: ProofroomProject,
+    pub title: String,
+    /// new | in_progress | in_review | returned | approved | in_game | cancelled
+    pub status: String,
+    pub integrated: bool,
+    pub version: Option<i64>,
+    /// Verdict of the latest version: pending | approved | returned | superseded.
+    pub verdict: Option<String>,
+    pub url: Option<String>,
+    /// The reviewer's comments when the latest version was returned.
+    pub feedback: Vec<ProofroomComment>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomReportTask {
+    pub id: i64,
+    pub title: String,
+    pub status: String,
+    pub external_ref: Option<String>,
+}
+
+/// An agent's "I'm done" report in Proofroom.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomReport {
+    pub id: i64,
+    pub agent: String,
+    pub project: ProofroomProject,
+    pub summary: String,
+    pub url: Option<String>,
+    pub waiting_for_review: i64,
+    pub tasks: Vec<ProofroomReportTask>,
+}
+
+/// One page of Proofroom's sync feed, applied with `apply_proofroom_sync`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProofroomFeed {
+    /// Pass back as `since` next time; stored in the `proofroom.cursor` setting.
+    pub cursor: Option<String>,
+    pub more: bool,
+    pub tasks: Vec<ProofroomTask>,
+    pub reports: Vec<ProofroomReport>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ProofroomSyncResult {
+    /// Tasks linked for the first time.
+    pub linked: Vec<String>,
+    /// Human-readable changes applied to Tudoli tasks.
+    pub changes: Vec<String>,
+    /// References from Proofroom that match no Tudoli task.
+    pub unknown_refs: Vec<String>,
+    /// Inbox tasks created for agents' done reports.
+    pub reports: Vec<String>,
+    pub cursor: Option<String>,
+}

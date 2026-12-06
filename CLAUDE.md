@@ -1,7 +1,7 @@
 # Tudoli — contributor notes
 
 - Rust workspace: `crates/tudoli-core` (all domain logic + SQLite), `crates/tudoli-cli` (CLI, MCP,
-  dev bridge), `crates/tudoli-voice` (voice assistant; the only crate with network/keychain deps), `apps/desktop/src-tauri` (Tauri shell). Frontend in `apps/desktop/src` (React 19,
+  dev bridge), `crates/tudoli-voice` (voice assistant) and `crates/tudoli-proofroom` (Proofroom review sync) — the only crates with network/keychain deps, `apps/desktop/src-tauri` (Tauri shell). Frontend in `apps/desktop/src` (React 19,
   TypeScript, Tailwind v4, TanStack Query, zustand).
 - Every operation goes through `tudoli_core::api::dispatch` — add new features there (and to
   `METHODS`) so the app, CLI and MCP stay in sync. Mutations take an `Actor`, call `authorize`,

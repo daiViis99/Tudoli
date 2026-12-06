@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/tudoli-core", "crates/tudoli-cli", "crates/tudoli-voice", "apps/desktop/src-tauri"]
-default-members = ["crates/tudoli-core", "crates/tudoli-cli", "crates/tudoli-voice"]
+members = ["crates/tudoli-core", "crates/tudoli-cli", "crates/tudoli-voice", "crates/tudoli-proofroom", "apps/desktop/src-tauri"]
+default-members = ["crates/tudoli-core", "crates/tudoli-cli", "crates/tudoli-voice", "crates/tudoli-proofroom"]
 
 [workspace.package]
 version = "0.1.0"

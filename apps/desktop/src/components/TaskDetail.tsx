@@ -24,7 +24,8 @@ import {
 import { addMinutes, differenceInMinutes, parseISO } from "date-fns";
 import { call } from "../api/client";
 import { invalidateAll, useAgents, useCreateTask, useFields, useProjects, useStatuses, useTask, useToggleDone, useUpdateTask } from "../api/hooks";
-import { PRIORITIES, type FieldDef, type Priority, type TaskDetail as Detail, type TaskPatch } from "../api/types";
+import { PRIORITIES, type ExternalLink as ExtLink, type FieldDef, type Priority, type TaskDetail as Detail, type TaskPatch } from "../api/types";
+import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { toast } from "../store/toast";
 import { useUi } from "../store/ui";
@@ -379,6 +380,7 @@ function DetailBody({ task }: { task: Detail }) {
           </Section>
         </div>
 
+        <ProofroomLinks taskRef={task.ref} />
         <Subtasks task={task} />
         <Dependencies task={task} />
         <Links task={task} onChange={(links) => patch({ links })} />
@@ -503,6 +505,49 @@ function Subtasks({ task }: { task: Detail }) {
           </div>
         </div>
       </Section>
+    </div>
+  );
+}
+
+const PROOFROOM_STATE: Record<string, string> = {
+  new: "Not started",
+  in_progress: "In progress",
+  in_review: "Waiting for your review",
+  returned: "Returned to the agent",
+  approved: "Approved",
+  in_game: "Approved · in the game",
+  cancelled: "Cancelled",
+};
+
+/** Review state of the task's game assets in Proofroom (kept up to date by the sync). */
+function ProofroomLinks({ taskRef }: { taskRef: string }) {
+  const { data } = useQuery({
+    queryKey: ["tudoli", "external-links", taskRef],
+    queryFn: () => call<ExtLink[]>("list_external_links", { ref: taskRef, system: "proofroom" }),
+  });
+  if (!data?.length) return null;
+  return (
+    <div className="mt-6 space-y-1.5">
+      {data.map((l) => {
+        const [status, version, verdict] = l.state.split("|");
+        const label = verdict === "returned" && status !== "returned" ? "Returned — being fixed" : (PROOFROOM_STATE[status] ?? status);
+        return (
+          <div key={l.external_id} className="flex items-center gap-3 rounded-ui border border-border px-3 py-2 text-[12.5px]">
+            <span className="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">Proofroom</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate">
+                {l.title} {version && <span className="text-muted">v{version}</span>}
+              </div>
+              <div className={cn("truncate text-[12px]", status === "in_review" ? "text-accent" : "text-muted")}>{label}</div>
+            </div>
+            {l.url && (
+              <Button size="sm" variant="outline" className="shrink-0" onClick={() => openExternal(l.url!)}>
+                Open in Proofroom
+              </Button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

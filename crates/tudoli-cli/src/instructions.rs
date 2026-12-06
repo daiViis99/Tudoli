@@ -38,6 +38,11 @@ Report and finish:
     tudoli edit WEB-12 --status Review --tag +needs-review
     tudoli done WEB-12
 
+Game assets reviewed in Proofroom: put this task's key on the Proofroom task
+(`create_task` with `external_ref: "WEB-12"`, `link_external`, or `proof create --ref WEB-12`).
+Review results then come back to Tudoli by themselves — a returned version reappears in your queue
+with the reviewer's comments; don't mark such a task done yourself before it is approved.
+
 Create and plan:
 
     tudoli plan "Goal" -s "Step one" -s "Step two <- 1"   # steps with dependencies, atomic
@@ -65,6 +70,7 @@ pub fn mcp(project: Option<&str>, actor: &str) -> String {
         "Tudoli is the user's task list. You act as {actor}; your changes are attributed to you and shown in the user's app. {scope} \
 Start with get_context. When working from the agent queue: claim_next_task, report progress with add_comment, then complete_task \
 (or release_task if you stop). Reference tasks by their key like WEB-12. Dates accept natural forms (tomorrow 9:00, fri, +3d). \
-Prefer status \"Cancelled\" over delete_task."
+Prefer status \"Cancelled\" over delete_task. \
+When a task's game assets go to Proofroom for review, pass the task key (e.g. WEB-12) as external_ref there: review results then update the task here."
     )
 }

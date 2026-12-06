@@ -17,3 +17,8 @@ pub mod tools;
 pub use error::{Error, ErrorBody, Result};
 pub use models::*;
 pub use service::{canonical_path, execute_run, tool_dirs, Tudoli};
+
+/// Setting keys and the link system name used by the Proofroom sync.
+pub mod service_proofroom {
+    pub use crate::service::proofroom::{CURSOR_KEY, LAST_REPORT_KEY, LAST_SYNC_KEY, SYSTEM};
+}
